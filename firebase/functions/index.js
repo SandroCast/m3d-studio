@@ -1,6 +1,7 @@
 // M3D Studio: recebe o pedido do site, dispara o worker no RunPod e acompanha o resultado.
 // Segredo:   firebase functions:secrets:set RUNPOD_API_KEY
 // Parâmetro: RUNPOD_ENDPOINT_ID (perguntado no deploy, ou em functions/.env)
+// Login:     toda chamada precisa do cabeçalho "Authorization: Bearer <ID token do Firebase Auth>".
 const { onRequest } = require("firebase-functions/v2/https");
 const { defineSecret, defineString, defineInt } = require("firebase-functions/params");
 const admin = require("firebase-admin");
@@ -34,7 +35,22 @@ const signed = (path, action, contentType) =>
     ...(contentType ? { contentType } : {}),
   }).then(([url]) => url);
 
-async function criar(req, res) {
+// Confere o ID token do Firebase Auth. Contas de e-mail e senha só geram com o e-mail confirmado.
+async function usuario(req) {
+  const m = /^Bearer (.+)$/.exec(req.headers.authorization || "");
+  if (!m) return null;
+  try {
+    return await admin.auth().verifyIdToken(m[1]);
+  } catch {
+    return null;
+  }
+}
+const precisaConfirmar = (u) => u.firebase?.sign_in_provider === "password" && !u.email_verified;
+
+async function criar(req, res, u) {
+  if (precisaConfirmar(u))
+    return res.status(403).json({ error: "Confirme seu e-mail pelo link que enviamos antes de gerar." });
+
   const body = req.body || {};
   const mode = body.mode === "text" ? "text" : "image";
   const prompt = String(body.prompt ?? "").trim().slice(0, 300);
@@ -52,7 +68,7 @@ async function criar(req, res) {
 
   const ip = String(req.headers["x-forwarded-for"] || req.ip || "desconhecido").split(",")[0].trim();
   const desde = admin.firestore.Timestamp.fromMillis(Date.now() - 3600_000);
-  const recentes = await db.collection("geracoes").where("ip", "==", ip).where("createdAt", ">=", desde).count().get();
+  const recentes = await db.collection("geracoes").where("uid", "==", u.uid).where("createdAt", ">=", desde).count().get();
   if (recentes.data().count >= LIMITE_POR_HORA.value())
     return res.status(429).json({ error: "Limite de gerações por hora atingido. Tente mais tarde." });
 
@@ -76,17 +92,18 @@ async function criar(req, res) {
 
   await ref.set({
     mode, prompt: prompt || null, views: Object.keys(images), texture,
-    status: job.status || "IN_QUEUE", runpodJob: job.id, glbPath, previewPath, ip,
+    status: job.status || "IN_QUEUE", runpodJob: job.id, glbPath, previewPath, ip, uid: u.uid,
     createdAt: admin.firestore.FieldValue.serverTimestamp(),
     updatedAt: admin.firestore.FieldValue.serverTimestamp(),
   });
   return res.status(202).json({ id: ref.id, status: job.status || "IN_QUEUE" });
 }
 
-async function consultar(id, res) {
+async function consultar(id, res, u) {
   const ref = db.collection("geracoes").doc(id);
   const snap = await ref.get();
-  if (!snap.exists) return res.status(404).json({ error: "Geração não encontrada." });
+  // Geração de outra conta responde igual a inexistente, para não revelar que o id existe.
+  if (!snap.exists || snap.data().uid !== u.uid) return res.status(404).json({ error: "Geração não encontrada." });
   const g = snap.data();
 
   if (!FINAL.includes(g.status)) {
@@ -112,13 +129,28 @@ async function consultar(id, res) {
   return res.json(resp);
 }
 
+// Últimas 30 gerações da conta, para a lista "Suas gerações".
+async function listar(res, u) {
+  const q = await db.collection("geracoes").where("uid", "==", u.uid).orderBy("createdAt", "desc").limit(30).get();
+  const itens = await Promise.all(q.docs.map(async (d) => {
+    const g = d.data();
+    const item = { id: d.id, status: g.status, mode: g.mode, prompt: g.prompt, views: g.views };
+    if (g.status === "COMPLETED" && g.previewPath) item.preview_url = await signed(g.previewPath, "read");
+    return item;
+  }));
+  return res.json({ itens });
+}
+
 exports.gerar = onRequest(
   { region: "southamerica-east1", secrets: [RUNPOD_API_KEY], cors: true, timeoutSeconds: 60, memory: "512MiB" },
   async (req, res) => {
     try {
-      if (req.method === "POST") return await criar(req, res);
+      const u = await usuario(req);
+      if (!u) return res.status(401).json({ error: "Entre na sua conta para continuar." });
+      if (req.method === "POST") return await criar(req, res, u);
       const id = String(req.query.id || "");
-      if (req.method === "GET" && /^[A-Za-z0-9]{20}$/.test(id)) return await consultar(id, res);
+      if (req.method === "GET" && req.query.lista) return await listar(res, u);
+      if (req.method === "GET" && /^[A-Za-z0-9]{20}$/.test(id)) return await consultar(id, res, u);
       return res.status(400).json({ error: "Rota inválida." });
     } catch (e) {
       console.error(e);

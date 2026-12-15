@@ -4,7 +4,7 @@
       "collectionGroup": "geracoes",
       "queryScope": "COLLECTION",
       "fields": [
-        { "fieldPath": "ip", "order": "ASCENDING" },
+        { "fieldPath": "uid", "order": "ASCENDING" },
         { "fieldPath": "createdAt", "order": "DESCENDING" }
       ]
     }

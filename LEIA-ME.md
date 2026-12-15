@@ -15,9 +15,9 @@ site (web/)  ──►  função "gerar" no Firebase  ──►  RunPod Serverle
 | Pasta | O que é |
 |---|---|
 | `worker/` | Imagem Docker que roda na GPU: `handler.py`, `Dockerfile`, `download_models.py` |
-| `firebase/functions/` | Função `gerar`: recebe o pedido, chama o RunPod e devolve o link do .glb |
+| `firebase/functions/` | Função `gerar`: confere o login, recebe o pedido, chama o RunPod e devolve o link do .glb |
 | `firebase/*.rules`, `firestore.indexes.json` | Regras fechadas (só a função acessa) e índice da coleção `geracoes` |
-| `web/` | O site (HTML + JS puro). Configure `config.js` |
+| `web/` | O site (HTML + JS puro, login pelo Firebase Authentication). Configure `config.js` |
 | `prototipo.html` | Prévia antiga que roda só no navegador, sem IA |
 
 ## Passo a passo
@@ -37,11 +37,18 @@ site (web/)  ──►  função "gerar" no Firebase  ──►  RunPod Serverle
    firebase functions:secrets:set RUNPOD_API_KEY
    ```
    O `RUNPOD_ENDPOINT_ID` é perguntado no primeiro deploy (ou ponha em `functions/.env`).
-   `LIMITE_POR_HORA` (padrão 10) limita gerações por IP.
+   `LIMITE_POR_HORA` (padrão 10) limita gerações por conta, por hora.
 4. **Permissão para links assinados:** no Google Cloud, dê à conta de serviço padrão do Compute
    (`...-compute@developer.gserviceaccount.com`) o papel **Service Account Token Creator**. Sem isso a
    função não consegue criar os links de upload/download do .glb.
-5. **Publicar tudo:**
+5. **Login (Firebase Authentication):** no console, *Authentication → Começar*, e em *Método de login* ative
+   **Google** e **E-mail/senha**. Em *Configurações → Domínios autorizados*, inclua o domínio onde o site
+   vai rodar (o do Firebase Hosting já vem incluído). Depois, em *Configurações do projeto → Seus apps*,
+   crie um app **Web** e copie `apiKey`, `authDomain`, `projectId` e `appId` para o bloco `firebase` do
+   `web/config.js`.
+   - Quem entra com e-mail e senha recebe um link de confirmação e só gera depois de confirmar.
+   - A função recusa qualquer chamada sem login (erro 401) e cada conta só vê as próprias gerações.
+6. **Publicar tudo:**
    ```bash
    cd firebase/functions && npm install && cd ..
    ```
@@ -49,7 +56,7 @@ site (web/)  ──►  função "gerar" no Firebase  ──►  RunPod Serverle
    firebase deploy
    ```
    Isso publica a função, as regras, o índice e o site (Hosting, a partir de `web/`).
-6. **Site:** se usar o Firebase Hosting, ponha `apiUrl: "/api/gerar"` em `web/config.js`. Se hospedar em
+7. **Site:** se usar o Firebase Hosting, ponha `apiUrl: "/api/gerar"` em `web/config.js`. Se hospedar em
    outro lugar, use a URL da função que aparece no fim do deploy.
 
 ## Entrada do worker (para testar no painel do RunPod)
@@ -62,8 +69,9 @@ site (web/)  ──►  função "gerar" no Firebase  ──►  RunPod Serverle
 
 - O Hunyuan3D-2mv aceita 4 vistas: frente, esquerda, trás e direita. Cima e baixo ainda não entram no modelo.
 - A primeira geração depois de a GPU ficar parada demora mais (partida a frio, carregando ~20 GB de pesos).
-- O site não tem login ainda: qualquer pessoa com o link pode gerar (limitado por IP). Adicionar o
-  Firebase Authentication é o próximo passo antes de abrir ao público.
+- Qualquer pessoa pode criar uma conta e gerar até `LIMITE_POR_HORA` modelos por hora. Antes de abrir ao
+  público, vale decidir se haverá cota mensal, planos pagos ou lista de convidados.
+- Gerações feitas antes do login existir não têm dono (`uid`) e não aparecem na lista de ninguém.
 
 ## Licença do modelo
 
