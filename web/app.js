@@ -148,50 +148,162 @@ $('chips').innerHTML = PRESETS.map(p => `<button type="button">${esc(p)}</button
 $('chips').onclick = e => { if (e.target.tagName === 'BUTTON') $('prompt').value = e.target.textContent };
 $('prompt').onkeydown = e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) generate() };
 
-/* ---------- histórico (lista vem da conta; miniaturas ficam neste navegador) ---------- */
+
+/* ---------- utilidades ---------- */
+const FALHOU = ['FAILED', 'CANCELLED', 'TIMED_OUT'];
+const CUBE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5l8.5 4.9v9.2L12 21.5l-8.5-4.9V7.4z"/><path d="M3.5 7.4l8.5 4.9 8.5-4.9M12 12.3v9.2"/></svg>';
+const ICON = {
+  baixar: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+  refazer: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>',
+  renomear: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
+  apagar: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'
+};
+const ico = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
+const fmtData = ms => ms ? new Date(ms).toLocaleString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+const nomeDe = g => g.nome || (g.mode === 'text' ? (g.prompt || 'Modelo do texto') : 'Modelo das fotos');
+const subDe = g => g.mode === 'text' ? 'Texto' : `Fotos · ${(g.views || []).length}/4 vistas`;
+let toastT;
+function toast(t, err) {
+  const el = $('toast'); el.textContent = t; el.className = 'toast on' + (err ? ' err' : '');
+  clearTimeout(toastT); toastT = setTimeout(() => { el.className = 'toast' }, 4000);
+}
+
+// Uma janela só para confirmar, pedir um nome ou pedir a senha. Devolve o texto digitado, true, ou null se cancelar.
+function pedir({ titulo, texto = '', campo = null, botao = 'Confirmar', perigo = false, palavra = null }) {
+  return new Promise(ok => {
+    const d = $('dlgPedir'), inp = $('pdIn'), btn = $('pdOk');
+    $('pdTit').textContent = titulo; $('pdTxt').textContent = texto;
+    $('pdCampo').hidden = !campo && !palavra;
+    $('pdLbl').textContent = palavra ? `Digite ${palavra} para confirmar` : campo?.label || '';
+    inp.type = campo?.type || 'text'; inp.value = campo?.valor || ''; inp.autocomplete = campo?.type === 'password' ? 'current-password' : 'off';
+    btn.textContent = botao; btn.className = perigo ? 'btn danger' : 'btn';
+    const check = () => { btn.disabled = !!palavra && inp.value.trim().toUpperCase() !== palavra };
+    inp.oninput = check; check();
+    d.returnValue = '';
+    d.onclose = () => ok(d.returnValue !== 'ok' ? null : campo || palavra ? (palavra ? true : inp.value.trim()) : true);
+    d.showModal();
+    if (campo || palavra) { inp.focus(); inp.select() }
+  });
+}
+$('pdCancel').onclick = () => $('dlgPedir').close('');
+$('pdForm').onsubmit = e => { e.preventDefault(); if (!$('pdOk').disabled) $('dlgPedir').close('ok') };
+
+/* ---------- tema (fica neste aparelho) ---------- */
+const TEMA = 'm3d.tema';
+let tema = 'auto';
+try { tema = localStorage.getItem(TEMA) || 'auto' } catch {}
+function aplicarTema(t) {
+  tema = t;
+  document.documentElement.style.colorScheme = t === 'light' || t === 'dark' ? t : '';
+  document.querySelectorAll('[data-tema]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tema === t));
+  try { localStorage.setItem(TEMA, t) } catch {}
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-tema]'); if (b) aplicarTema(b.dataset.tema) });
+aplicarTema(tema);
+
+/* ---------- gerações da conta (miniaturas ficam neste navegador) ---------- */
 const TKEY = 'm3d.miniaturas';
-let hist = [], thumbs = {};
+let thumbs = {};
 try { thumbs = JSON.parse(localStorage.getItem(TKEY) || '{}') } catch { thumbs = {} }
+const salvarThumbs = () => { try { localStorage.setItem(TKEY, JSON.stringify(thumbs)) } catch {} };
 const saveThumb = (id, url) => {
   thumbs[id] = url;
-  const ids = Object.keys(thumbs); ids.slice(0, Math.max(0, ids.length - 40)).forEach(k => delete thumbs[k]);
-  try { localStorage.setItem(TKEY, JSON.stringify(thumbs)) } catch {}
+  const ids = Object.keys(thumbs); ids.slice(0, Math.max(0, ids.length - 60)).forEach(k => delete thumbs[k]);
+  salvarThumbs();
 };
-const histItem = g => g.mode === 'text'
-  ? { id: g.id, title: 'Modelo do texto', sub: g.prompt || '' }
-  : { id: g.id, title: 'Modelo das fotos', sub: `${(g.views || []).length}/4 vistas` };
-function drawHist(msg) {
-  $('list').innerHTML = msg ? `<p class="hint">${esc(msg)}</p>` : hist.length ? hist.map((h, i) => {
-    const th = thumbs[h.id] || h.preview_url;
-    const st = h.status && h.status !== 'COMPLETED' ? ` · ${['FAILED', 'CANCELLED', 'TIMED_OUT'].includes(h.status) ? 'falhou' : 'em andamento'}` : '';
-    return `<button type="button" data-i="${i}">${th ? `<img alt="" src="${esc(th)}">` : ''}<span>${esc(h.title)}<em>${esc(h.sub)}${st}</em></span></button>`;
-  }).join('') : '<p class="hint">Nenhuma geração ainda.</p>';
+let gens = [], mais = null, filtro = 'all';
+
+function cardHTML(g, i, cheio) {
+  const th = thumbs[g.id] || g.preview_url;
+  const st = g.status === 'COMPLETED' ? '' : FALHOU.includes(g.status) ? '<mark class="bad">Falhou</mark>' : '<mark>Gerando…</mark>';
+  const pronto = g.status === 'COMPLETED';
+  const acoes = cheio ? `<div class="acts">
+    <button type="button" data-a="baixar" title="Baixar .glb" aria-label="Baixar .glb"${pronto ? '' : ' disabled'}>${ico('baixar')}</button>
+    <button type="button" data-a="refazer" title="Gerar de novo" aria-label="Gerar de novo"${g.refazer === false ? ' disabled' : ''}>${ico('refazer')}</button>
+    <button type="button" data-a="renomear" title="Renomear" aria-label="Renomear">${ico('renomear')}</button>
+    <button type="button" data-a="apagar" class="danger" title="Apagar" aria-label="Apagar">${ico('apagar')}</button></div>` : '';
+  return `<article class="gcard" data-i="${i}"><button type="button" class="gopen" data-a="abrir">${th ? `<img alt="" src="${esc(th)}" loading="lazy">` : `<span class="ph">${CUBE}</span>`}${st}<span class="gtx"><b>${esc(nomeDe(g))}</b><em>${esc(subDe(g))}${g.criado ? ' · ' + esc(fmtData(g.criado)) : ''}</em></span></button>${acoes}</article>`;
 }
-async function loadHist() {
-  if (!user) { hist = []; return drawHist('Entre na sua conta para ver suas gerações.') }
-  if (!configured) return drawHist();
-  try {
-    const r = await api('?lista=1');
-    hist = (r.itens || []).map(g => ({ ...histItem(g), status: g.status, preview_url: g.preview_url }));
-    drawHist();
-  } catch (e) { drawHist(e.message) }
+function drawRecentes(msg) {
+  $('list').innerHTML = msg ? `<p class="hint">${esc(msg)}</p>`
+    : gens.length ? gens.slice(0, 8).map((g, i) => cardHTML(g, i, false)).join('') : '<p class="hint">Nenhuma geração ainda. Crie a primeira acima.</p>';
+  $('verTodas').hidden = !user || !gens.length;
 }
-$('list').onclick = async e => {
-  const b = e.target.closest('button'); if (!b) return;
-  const h = hist[+b.dataset.i];
+function drawBib() {
+  const q = $('busca').value.trim().toLowerCase();
+  const vis = gens.map((g, i) => [g, i]).filter(([g]) =>
+    (filtro === 'all' || g.mode === filtro) && (!q || `${nomeDe(g)} ${g.prompt || ''}`.toLowerCase().includes(q)));
+  $('bibGrid').innerHTML = vis.length ? vis.map(([g, i]) => cardHTML(g, i, true)).join('')
+    : `<div class="vazio">${CUBE}<p>${gens.length ? 'Nada encontrado com essa busca.' : 'Você ainda não gerou nenhum modelo.'}</p>${gens.length ? '' : '<a class="btn" href="#/criar">Criar meu primeiro modelo</a>'}</div>`;
+  $('maisBtn').hidden = !mais;
+  $('bibCount').textContent = gens.length ? `${gens.length}${mais ? '+' : ''} ${gens.length === 1 ? 'modelo' : 'modelos'}` : '';
+}
+async function loadGens(proxima) {
+  if (!user) { gens = []; mais = null; drawRecentes('Entre na sua conta para ver suas gerações.'); drawBib(); return }
+  if (!configured) return drawRecentes();
   try {
-    const r = await api('?id=' + h.id);
-    if (r.status !== 'COMPLETED') return status(r.error || 'Essa geração ainda não terminou.', !!r.error);
-    await showGlb(r.glb_url, h.title, h.sub, statsOf(r));
-    scrollTo({ top: 0, behavior: 'smooth' });
-  } catch (err) { status(err.message, true) }
+    const r = await api('?lista=1' + (proxima && mais ? '&antes=' + mais : ''));
+    gens = proxima ? gens.concat(r.itens || []) : (r.itens || []); mais = r.mais;
+    drawRecentes(); drawBib();
+  } catch (e) { drawRecentes(e.message) }
+}
+$('busca').oninput = drawBib;
+$('filtros').onclick = e => {
+  const b = e.target.closest('[data-f]'); if (!b) return;
+  filtro = b.dataset.f;
+  $('filtros').querySelectorAll('[data-f]').forEach(x => x.setAttribute('aria-pressed', x === b));
+  drawBib();
 };
+$('maisBtn').onclick = async () => { $('maisBtn').disabled = true; await loadGens(true); $('maisBtn').disabled = false };
+
+async function acaoCard(e) {
+  const b = e.target.closest('[data-a]'); if (!b || b.disabled) return;
+  const g = gens[+b.closest('.gcard').dataset.i]; if (!g) return;
+  try {
+    switch (b.dataset.a) {
+      case 'abrir': case 'baixar': {
+        const r = await api('?id=' + g.id);
+        g.status = r.status;
+        if (r.status !== 'COMPLETED') return toast(r.error || 'Essa geração ainda não terminou.', !!r.error);
+        if (b.dataset.a === 'baixar') { location.href = r.glb_url; return }
+        go('#/criar');
+        await showGlb(r.glb_url, nomeDe(g), subDe(g), statsOf(r));
+        scrollTo({ top: 0, behavior: 'smooth' });
+        break;
+      }
+      case 'renomear': {
+        const n = await pedir({ titulo: 'Renomear modelo', campo: { label: 'Nome', valor: g.nome || nomeDe(g) }, botao: 'Salvar' });
+        if (n === null) return;
+        const r = await api('', { acao: 'renomear', id: g.id, nome: n });
+        g.nome = r.nome; drawRecentes(); drawBib(); toast('Nome salvo.');
+        break;
+      }
+      case 'apagar': {
+        if (!await pedir({ titulo: 'Apagar este modelo?', texto: `"${nomeDe(g)}" e o arquivo .glb serão apagados para sempre.`, botao: 'Apagar', perigo: true })) return;
+        await api('', { acao: 'apagar', id: g.id });
+        gens = gens.filter(x => x !== g); delete thumbs[g.id]; salvarThumbs();
+        drawRecentes(); drawBib(); carregarPerfil(true); toast('Modelo apagado.');
+        break;
+      }
+      case 'refazer': {
+        if (!await pronto()) return;
+        const r = await api('', { acao: 'refazer', id: g.id });
+        go('#/criar');
+        acompanhar(r.id, { mode: g.mode, prompt: g.prompt, views: g.views, nome: g.nome, texture: g.texture });
+        break;
+      }
+    }
+  } catch (err) { toast(err.message, true) }
+}
+$('list').onclick = acaoCard;
+$('bibGrid').onclick = acaoCard;
 
 /* ---------- login (Firebase Authentication) ---------- */
-let auth = null, user = null, signup = false;
+let auth = null, user = null, signup = false, authPronto = false;
 const dlg = $('auth');
 const aMsg = (t, err) => { $('aMsg').textContent = t || ''; $('aMsg').className = err ? 'err' : '' };
 const isPassword = u => u && u.providerData.some(p => p.providerId === 'password');
+const isGoogle = u => u && u.providerData.some(p => p.providerId === 'google.com');
 const ERROS = {
   'auth/invalid-email': 'E-mail inválido.',
   'auth/missing-password': 'Digite a senha.',
@@ -200,6 +312,7 @@ const ERROS = {
   'auth/invalid-credential': 'E-mail ou senha incorretos.',
   'auth/wrong-password': 'E-mail ou senha incorretos.',
   'auth/user-not-found': 'E-mail ou senha incorretos.',
+  'auth/user-mismatch': 'Use a mesma conta com que você entrou.',
   'auth/too-many-requests': 'Muitas tentativas. Espere alguns minutos e tente de novo.',
   'auth/popup-blocked': 'O navegador bloqueou a janela do Google. Permita pop-ups para este site.',
   'auth/popup-closed-by-user': '',
@@ -221,6 +334,7 @@ function setSignup(v) {
 }
 function openLogin(msg) {
   if (!auth) return status('Configure o bloco "firebase" no config.js para ativar o login.', true);
+  if (dlg.open) return aMsg(msg || '');
   setSignup(false); aMsg(msg || '');
   dlg.showModal(); $('aEmail').focus();
 }
@@ -230,19 +344,6 @@ async function busyAuth(fn) {
   try { await fn() } catch (e) { aMsg(authErr(e), true) }
   finally { btns.forEach(b => b.disabled = false) }
 }
-function drawConta() {
-  const c = $('conta');
-  if (!user) { c.innerHTML = '<button class="ghost" id="entrar" type="button">Entrar</button>'; $('entrar').onclick = () => openLogin(); return }
-  const aviso = isPassword(user) && !user.emailVerified
-    ? ' <button class="link" id="reenviar" type="button">Reenviar e-mail de confirmação</button>' : '';
-  c.innerHTML = `<span>${esc(user.email || user.displayName || 'Conectado')}</span><button class="ghost" id="sair" type="button">Sair</button>${aviso}`;
-  $('sair').onclick = () => auth.signOut();
-  if (aviso) $('reenviar').onclick = async () => {
-    try { await user.sendEmailVerification(); status('Enviamos o link de confirmação para ' + user.email + '. Veja também o spam.') }
-    catch (e) { status(authErr(e), true) }
-  };
-}
-
 $('fechar').onclick = () => dlg.close();
 $('aTroca').onclick = () => setSignup(!signup);
 $('aGoogle').onclick = () => busyAuth(async () => {
@@ -262,24 +363,170 @@ $('aForm').onsubmit = e => {
     if (signup) {
       const cred = await auth.createUserWithEmailAndPassword(email, senha);
       await cred.user.sendEmailVerification();
-      $('aSenha').value = '';
-      dlg.close();
+      $('aSenha').value = ''; dlg.close();
       status(`Conta criada. Abra o link que enviamos para ${email} (veja também o spam) e depois gere seu modelo.`);
     } else {
       await auth.signInWithEmailAndPassword(email, senha);
-      $('aSenha').value = '';
-      dlg.close();
+      $('aSenha').value = ''; dlg.close();
     }
   });
 };
+
+/* ---------- menu da conta ---------- */
+const primeiroNome = u => (u.displayName || (u.email || '').split('@')[0] || 'Conta').trim();
+const avatar = u => u.photoURL ? `<img alt="" src="${esc(u.photoURL)}" referrerpolicy="no-referrer">` : esc((primeiroNome(u)[0] || '?').toUpperCase());
+async function reenviarConfirmacao() {
+  try { await user.sendEmailVerification(); toast('Enviamos o link de confirmação para ' + user.email + '. Veja também o spam.') }
+  catch (e) { toast(authErr(e), true) }
+}
+function fecharMenu() { const m = $('menu'); if (m && !m.hidden) { m.hidden = true; $('menuBtn').setAttribute('aria-expanded', 'false') } }
+function drawConta() {
+  const c = $('conta');
+  $('nav').hidden = !user;
+  if (!user) {
+    c.innerHTML = '<button class="ghost" id="entrar" type="button">Entrar</button>';
+    $('entrar').onclick = () => openLogin();
+    return;
+  }
+  const falta = isPassword(user) && !user.emailVerified;
+  c.innerHTML = `<button class="avbtn" id="menuBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="menu">
+      <span class="av">${avatar(user)}</span><span class="nm">${esc(primeiroNome(user))}</span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+    <div class="menu" id="menu" role="menu" hidden>
+      <div class="mhead"><span class="av lg">${avatar(user)}</span><div><b>${esc(user.displayName || primeiroNome(user))}</b><small>${esc(user.email || '')}</small></div></div>
+      ${falta ? '<button class="maviso" type="button" id="mReenviar" role="menuitem">E-mail não confirmado. Reenviar link</button>' : ''}
+      <div class="muso" id="mUso"></div>
+      <a role="menuitem" href="#/criar">${CUBE}Criar modelo</a>
+      <a role="menuitem" href="#/biblioteca"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Minhas gerações</a>
+      <a role="menuitem" href="#/conta"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Minha conta</a>
+      <div class="mtema"><span>Tema</span><div class="seg" role="group" aria-label="Tema"><button type="button" data-tema="auto">Auto</button><button type="button" data-tema="light">Claro</button><button type="button" data-tema="dark">Escuro</button></div></div>
+      <button type="button" role="menuitem" id="sair" class="msair"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></svg>Sair</button>
+    </div>`;
+  $('menuBtn').onclick = e => {
+    e.stopPropagation();
+    const m = $('menu'); m.hidden = !m.hidden; $('menuBtn').setAttribute('aria-expanded', !m.hidden);
+    if (!m.hidden) { carregarPerfil(); m.querySelector('a').focus() }
+  };
+  $('menu').onclick = e => { if (e.target.closest('a,#sair,#mReenviar')) fecharMenu() };
+  $('sair').onclick = () => auth.signOut();
+  if (falta) $('mReenviar').onclick = reenviarConfirmacao;
+  aplicarTema(tema); drawUso();
+}
+document.addEventListener('click', e => { if (!e.target.closest('#conta')) fecharMenu() });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('menu') && !$('menu').hidden) { fecharMenu(); $('menuBtn').focus() } });
+
+/* ---------- uso e preferências ---------- */
+let usoAtual = null, prefs = {}, modoTocado = false;
+function medidor(rotulo, n, max) {
+  const p = Math.min(100, Math.round(n / Math.max(1, max) * 100));
+  return `<div class="meter"><div class="mrow"><span>${rotulo}</span><b>${n} de ${max}</b></div><div class="mbar${p >= 100 ? ' full' : p >= 80 ? ' warn' : ''}"><i style="width:${p}%"></i></div></div>`;
+}
+function drawUso(msg) {
+  const u = usoAtual;
+  const html = msg ? `<p class="hint">${esc(msg)}</p>` : u ? medidor('Nesta hora', u.hora, u.limiteHora) + medidor('Neste mês', u.mes, u.limiteMes) : '<p class="hint">Carregando uso…</p>';
+  if ($('mUso')) $('mUso').innerHTML = html;
+  $('usoBox').innerHTML = html + (u ? '<p class="hint">Cada geração conta por 60 minutos no limite da hora. O limite do mês recomeça no dia 1.</p>' : '');
+}
+let perfilEm = 0;
+async function carregarPerfil(forcar) {
+  if (!user || !configured || (!forcar && Date.now() - perfilEm < 5000)) return;
+  perfilEm = Date.now();
+  try {
+    const r = await api('?perfil=1');
+    usoAtual = r.uso; prefs = r.prefs || {};
+    drawUso(); aplicarPrefs();
+  } catch (e) { usoAtual = null; drawUso(e.message) }
+}
+function aplicarPrefs() {
+  $('pTex').checked = prefs.texturaPadrao !== false;
+  $('pModo').value = prefs.modoPadrao || 'text';
+  if (!gerando) $('tex').checked = prefs.texturaPadrao !== false;
+  if (!modoTocado && prefs.modoPadrao) setMode(prefs.modoPadrao === 'image' ? 'img' : 'txt');
+}
+$('tTxt').addEventListener('click', () => { modoTocado = true });
+$('tImg').addEventListener('click', () => { modoTocado = true });
+async function salvarPrefs() {
+  prefs = { texturaPadrao: $('pTex').checked, modoPadrao: $('pModo').value };
+  try { await api('', { acao: 'prefs', prefs }); toast('Preferências salvas.') } catch (e) { toast(e.message, true) }
+}
+$('pTex').onchange = salvarPrefs;
+$('pModo').onchange = salvarPrefs;
+
+/* ---------- página "Minha conta" ---------- */
+function drawPerfil() {
+  if (!user) return;
+  $('pAv').innerHTML = avatar(user);
+  $('pNome').value = user.displayName || '';
+  $('pEmail').textContent = user.email || '';
+  $('pVia').textContent = [isGoogle(user) && 'Google', isPassword(user) && 'E-mail e senha'].filter(Boolean).join(' e ') || 'Firebase';
+  $('pVerif').hidden = !(isPassword(user) && !user.emailVerified);
+  $('pSenhaBox').hidden = !isPassword(user);
+  drawUso(); carregarPerfil();
+}
+$('pNomeForm').onsubmit = async e => {
+  e.preventDefault();
+  const n = $('pNome').value.trim().slice(0, 60);
+  try { await user.updateProfile({ displayName: n || null }); drawConta(); drawPerfil(); toast('Nome atualizado.') }
+  catch (err) { toast(authErr(err), true) }
+};
+$('pReenviar').onclick = reenviarConfirmacao;
+$('pSenha').onclick = async () => {
+  try { await auth.sendPasswordResetEmail(user.email); toast('Enviamos um link para ' + user.email + ' para você criar uma nova senha.') }
+  catch (e) { toast(authErr(e), true) }
+};
+// Excluir a conta: confirma digitando EXCLUIR e, se o login for antigo, pede para entrar de novo.
+$('pApagar').onclick = async () => {
+  const ok = await pedir({ titulo: 'Excluir sua conta?', texto: 'Todos os seus modelos e arquivos serão apagados para sempre. Isso não pode ser desfeito.', palavra: 'EXCLUIR', botao: 'Excluir conta', perigo: true });
+  if (!ok) return;
+  try {
+    const t = await user.getIdTokenResult();
+    if (Date.now() - Date.parse(t.authTime) > 4 * 60_000) {
+      if (isGoogle(user)) await user.reauthenticateWithPopup(new firebase.auth.GoogleAuthProvider());
+      else {
+        const senha = await pedir({ titulo: 'Confirme sua senha', texto: 'Por segurança, digite sua senha para excluir a conta.', campo: { label: 'Senha', type: 'password' }, botao: 'Continuar', perigo: true });
+        if (!senha) return;
+        await user.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(user.email, senha));
+      }
+      await user.getIdToken(true);
+    }
+    await api('', { acao: 'apagar_conta' });
+    thumbs = {}; salvarThumbs();
+    await auth.signOut();
+    go('#/criar'); toast('Sua conta foi excluída.');
+  } catch (e) { toast(e.code ? authErr(e) : e.message, true) }
+};
+
+/* ---------- páginas ---------- */
+const ROTAS = { '#/criar': 'vCriar', '#/biblioteca': 'vBib', '#/conta': 'vConta' };
+function rota() {
+  let h = ROTAS[location.hash] ? location.hash : '#/criar';
+  if (h !== '#/criar' && !user) {
+    if (!authPronto) return;
+    openLogin('Entre para ver essa página.'); h = '#/criar';
+    history.replaceState(null, '', '#/criar');
+  }
+  for (const [k, v] of Object.entries(ROTAS)) $(v).hidden = k !== h;
+  document.querySelectorAll('#nav a').forEach(a => a.setAttribute('aria-current', a.getAttribute('href') === h ? 'page' : 'false'));
+  if (h === '#/biblioteca') drawBib();
+  if (h === '#/conta') drawPerfil();
+  document.title = { '#/criar': 'M3D Studio', '#/biblioteca': 'Minhas gerações · M3D Studio', '#/conta': 'Minha conta · M3D Studio' }[h];
+}
+function go(h) { if (location.hash !== h) location.hash = h; else rota() }
+addEventListener('hashchange', () => { fecharMenu(); rota(); scrollTo({ top: 0 }) });
 
 if (fbConfigured && window.firebase) {
   firebase.initializeApp(FB);
   auth = firebase.auth();
   auth.languageCode = 'pt';
-  auth.onAuthStateChanged(u => { user = u; drawConta(); loadHist() });
+  auth.onAuthStateChanged(u => {
+    const trocou = (u && u.uid) !== (user && user.uid);
+    user = u; authPronto = true;
+    if (!u) { usoAtual = null; prefs = {}; modoTocado = false }
+    drawConta(); rota();
+    if (trocou) { loadGens(); carregarPerfil(true) }
+  });
 } else {
-  drawConta(); loadHist();
+  authPronto = true; drawConta(); loadGens(); rota();
 }
 
 // Garante que a conta pode gerar: logada e, se for por e-mail e senha, com o e-mail confirmado.
@@ -308,46 +555,61 @@ const statsOf = r => r.result ? `${(r.result.faces || 0).toLocaleString('pt-BR')
 const LABEL = { IN_QUEUE: 'Na fila: ligando a GPU (a primeira vez pode levar alguns minutos)…', IN_PROGRESS: 'Gerando na GPU…' };
 const PCT = { IN_QUEUE: 12, IN_PROGRESS: 55, COMPLETED: 100 };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+let gerando = false;
 
-async function generate() {
-  if (!configured) return status('Configure o arquivo config.js com o endereço da função do Firebase antes de gerar.', true);
-  if (!await pronto()) return;
-  const go = $('go'); go.disabled = true; status('Enviando pedido…');
-  const bar = $('prog'); bar.hidden = false; bar.firstChild.style.width = '5%';
+// Acompanha uma geração até o fim: mostra o progresso, abre o modelo e atualiza a lista e o uso.
+async function acompanhar(id, meta) {
+  gerando = true;
+  const go_ = $('go'); go_.disabled = true;
+  const bar = $('prog'); bar.hidden = false; bar.firstChild.style.width = '8%';
+  const g = { id, status: 'IN_QUEUE', criado: Date.now(), refazer: true, ...meta };
+  gens = gens.filter(x => x.id !== id); gens.unshift(g); drawRecentes(); drawBib(); carregarPerfil(true);
   try {
-    let body, title, sub;
-    if (mode === 'txt') {
-      const p = $('prompt').value.trim(); if (!p) throw new Error('Escreva o que você quer modelar.');
-      body = { mode: 'text', prompt: p }; title = 'Modelo do texto'; sub = p;
-    } else {
-      if (!files.front) throw new Error('Envie pelo menos a foto de frente.');
-      const images = {};
-      for (const k in files) images[k] = await toDataUrl(files[k].file);
-      body = { mode: 'image', images }; title = 'Modelo das fotos'; sub = `${Object.keys(images).length}/4 vistas`;
-    }
-    body.texture = $('tex').checked;
-    const { id } = await api('', body);
     const t0 = Date.now();
     let r;
     for (;;) {
       await sleep(4000);
       r = await api('?id=' + id);
       const secs = Math.round((Date.now() - t0) / 1000);
+      g.status = r.status;
       if (r.status === 'COMPLETED') break;
-      if (['FAILED', 'CANCELLED', 'TIMED_OUT'].includes(r.status)) throw new Error(r.error || 'A geração falhou.');
+      if (FALHOU.includes(r.status)) throw new Error(r.error || 'A geração falhou.');
       status(`${r.progress || LABEL[r.status] || r.status} ${secs}s`);
       bar.firstChild.style.width = (PCT[r.status] || 30) + Math.min(35, secs / 8) + '%';
     }
     bar.firstChild.style.width = '100%';
-    await showGlb(r.glb_url, title, sub, statsOf(r));
+    await showGlb(r.glb_url, nomeDe(g), subDe(g), statsOf(r));
     await sleep(80);
     saveThumb(id, renderer.domElement.toDataURL('image/jpeg', .6));
-    hist = hist.filter(h => h.id !== id); hist.unshift({ id, title, sub, status: 'COMPLETED' });
-    drawHist();
     const t = r.result && r.result.timings;
     status('Modelo pronto' + (t ? ` em ${Math.round(Object.values(t).reduce((a, b) => a + b, 0))}s de GPU.` : '.'));
   } catch (e) { status(e.message, true) }
-  finally { go.disabled = false; setTimeout(() => { bar.hidden = true }, 800) }
+  finally {
+    gerando = false; go_.disabled = false; drawRecentes(); drawBib();
+    setTimeout(() => { bar.hidden = true }, 800);
+  }
+}
+
+async function generate() {
+  if (!configured) return status('Configure o arquivo config.js com o endereço da função do Firebase antes de gerar.', true);
+  if (gerando) return;
+  if (!await pronto()) return;
+  const go_ = $('go'); go_.disabled = true; status('Enviando pedido…');
+  try {
+    let body, meta;
+    if (mode === 'txt') {
+      const p = $('prompt').value.trim(); if (!p) throw new Error('Escreva o que você quer modelar.');
+      body = { mode: 'text', prompt: p }; meta = { mode: 'text', prompt: p };
+    } else {
+      if (!files.front) throw new Error('Envie pelo menos a foto de frente.');
+      const images = {};
+      for (const k in files) images[k] = await toDataUrl(files[k].file);
+      body = { mode: 'image', images }; meta = { mode: 'image', views: Object.keys(images) };
+    }
+    body.texture = meta.texture = $('tex').checked;
+    const { id } = await api('', body);
+    acompanhar(id, meta);
+  } catch (e) { status(e.message, true); go_.disabled = false }
 }
 $('go').onclick = generate;
 

@@ -20,44 +20,61 @@ site (web/)  ──►  função "gerar" no Firebase  ──►  RunPod Serverle
 | `web/` | O site (HTML + JS puro, login pelo Firebase Authentication). Configure `config.js` |
 | `prototipo.html` | Prévia antiga que roda só no navegador, sem IA |
 
-## Passo a passo
+## Situação do projeto Firebase
 
-1. **Projeto Firebase:** precisa do plano **Blaze** (pago por uso), porque a função chama o RunPod pela
-   internet. Ative Firestore e Storage no console.
-2. **Imagem da GPU:** coloque esta pasta num repositório GitHub. No RunPod: *Serverless → New Endpoint →
-   GitHub repo*, aponte para a pasta `worker/` (Dockerfile). O build baixa os pesos (~30 GB) uma vez.
-   - GPU: 24 GB (RTX 4090 / A5000 / L4) com `LOW_VRAM=1` (padrão). Com 48 GB (L40S / A6000) pode usar `LOW_VRAM=0`.
-   - *Min workers* = 0 (só paga quando gera), *Max workers* = 1 para começar, *Idle timeout* ≈ 30 s.
-   - *Execution timeout*: 600 s.
-3. **Segredo e parâmetros da função** (dentro de `firebase/`):
+Projeto **`m3d-studio-app`** (plano Blaze), já configurado:
+
+- [x] Login com Google e e-mail/senha; `localhost` e os domínios do Hosting autorizados
+- [x] App Web criado e `web/config.js` preenchido
+- [x] Firestore e Storage em `southamerica-east1`, com regras e índice publicados
+- [x] Papel *Service Account Token Creator* na conta de serviço do Compute (links assinados do .glb)
+- [ ] Endpoint do RunPod (passo a passo abaixo)
+- [ ] Segredo `RUNPOD_API_KEY` e parâmetro `RUNPOD_ENDPOINT_ID`
+- [ ] Deploy da função `gerar` e do site (Hosting)
+
+## Passo a passo do RunPod
+
+Site: <https://www.runpod.io> (crie a conta e coloque crédito em *Billing*; a GPU é cobrada por segundo).
+
+1. **Ligar o GitHub:** em *Settings → Connections*, conecte sua conta do GitHub e libere o repositório
+   `SandroCast/m3d-studio`.
+2. **Criar o endpoint:** *Serverless → New Endpoint → GitHub Repo*, escolha `SandroCast/m3d-studio`,
+   branch `master`.
+   - *Dockerfile Path*: `worker/Dockerfile`
+   - *Build Context*: `worker`
+3. **Configurar a GPU:**
+   - GPU de **24 GB** (RTX 4090, A5000 ou L4). A variável `LOW_VRAM=1` já vem no Dockerfile.
+     Com 48 GB (L40S, A6000) pode pôr `LOW_VRAM=0` em *Environment Variables*.
+   - *Active (min) workers* = **0** (só paga quando gera), *Max workers* = **1** para começar.
+   - *Idle timeout* ≈ **30 s** e *Execution timeout* = **600 s**.
+4. **Esperar o build:** a primeira vez demora (baixa ~30 GB de pesos). Acompanhe em *Builds*; o endpoint
+   fica pronto quando aparecer como *Ready*.
+5. **Pegar os dois valores:**
+   - **Endpoint ID**: aparece no topo da página do endpoint (algo como `abc123xyz`).
+   - **Chave da API**: em *Settings → API Keys → Create API Key* (permissão de leitura e escrita).
+6. **Gravar a chave no Firebase** (a chave é segredo: rode você mesmo, de qualquer pasta, e cole quando pedir):
    ```bash
-   firebase use --add
+   firebase functions:secrets:set RUNPOD_API_KEY --project m3d-studio-app
+   ```
+7. **Publicar:** coloque o Endpoint ID em `firebase/functions/.env` (`RUNPOD_ENDPOINT_ID=...`, arquivo fora
+   do Git) e, dentro de `firebase/`:
+   ```bash
+   cd functions && npm install && cd ..
    ```
    ```bash
-   firebase functions:secrets:set RUNPOD_API_KEY
+   firebase deploy --only functions,hosting
    ```
-   O `RUNPOD_ENDPOINT_ID` é perguntado no primeiro deploy (ou ponha em `functions/.env`).
-   `LIMITE_POR_HORA` (padrão 10) limita gerações por conta, por hora.
-4. **Permissão para links assinados:** no Google Cloud, dê à conta de serviço padrão do Compute
-   (`...-compute@developer.gserviceaccount.com`) o papel **Service Account Token Creator**. Sem isso a
-   função não consegue criar os links de upload/download do .glb.
-5. **Login (Firebase Authentication):** no console, *Authentication → Começar*, e em *Método de login* ative
-   **Google** e **E-mail/senha**. Em *Configurações → Domínios autorizados*, inclua o domínio onde o site
-   vai rodar (o do Firebase Hosting já vem incluído). Depois, em *Configurações do projeto → Seus apps*,
-   crie um app **Web** e copie `apiKey`, `authDomain`, `projectId` e `appId` para o bloco `firebase` do
-   `web/config.js`.
-   - Quem entra com e-mail e senha recebe um link de confirmação e só gera depois de confirmar.
-   - A função recusa qualquer chamada sem login (erro 401) e cada conta só vê as próprias gerações.
-6. **Publicar tudo:**
-   ```bash
-   cd firebase/functions && npm install && cd ..
-   ```
-   ```bash
-   firebase deploy
-   ```
-   Isso publica a função, as regras, o índice e o site (Hosting, a partir de `web/`).
-7. **Site:** se usar o Firebase Hosting, ponha `apiUrl: "/api/gerar"` em `web/config.js`. Se hospedar em
-   outro lugar, use a URL da função que aparece no fim do deploy.
+
+Limites por conta (parâmetros da função, em `functions/.env`): `LIMITE_POR_HORA` (padrão 10) e
+`LIMITE_POR_MES` (padrão 100).
+
+## O que o site tem
+
+- **Criar:** texto ou até 4 fotos (clique, arrastar ou Ctrl+V; arraste entre quadros para trocar a vista).
+- **Menu da conta** (foto/nome no topo): uso da hora e do mês, atalhos, tema automático/claro/escuro e sair.
+- **Minhas gerações:** busca, filtro texto/fotos, abrir no visualizador, baixar, gerar de novo, renomear e apagar.
+- **Minha conta:** nome, troca de senha por link, uso, preferências (textura e aba inicial) e excluir conta.
+  As fotos enviadas ficam guardadas em `entradas/<id>/` para "gerar de novo" e são apagadas junto com o modelo.
 
 ## Entrada do worker (para testar no painel do RunPod)
 

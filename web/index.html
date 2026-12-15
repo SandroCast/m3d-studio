@@ -112,12 +112,6 @@ textarea:focus{outline:2px solid var(--cyan);outline-offset:0;border-color:trans
 
 /* histórico */
 #hist{padding-block:36px 12px}
-#list{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:14px}
-#list button{text-align:left;border:1px solid var(--line);border-radius:var(--r);background:var(--card);padding:0;cursor:pointer;overflow:hidden;transition:border-color .15s,transform .15s}
-#list button:hover{border-color:var(--cyan);transform:translateY(-2px)}
-#list img{display:block;width:100%;aspect-ratio:1;object-fit:cover;background:var(--stage)}
-#list span{display:block;padding:10px 12px;font-size:14px;font-weight:700;line-height:1.3}
-#list em{display:block;font-style:normal;font-weight:400;color:var(--faint);font-size:12px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* como funciona */
 .how{padding-block:28px 56px}
@@ -142,6 +136,90 @@ dialog input:focus{outline:2px solid var(--cyan);outline-offset:0;border-color:t
 #fechar{position:absolute;top:10px;right:10px;width:36px;height:36px;border:0;border-radius:50%;background:transparent;color:var(--mute);font:700 22px/1 sans-serif;cursor:pointer}
 #fechar:hover{background:var(--card2)}
 
+
+/* navegação e menu da conta */
+#nav{display:flex;gap:4px;margin-right:8px}
+#nav a{color:var(--mute);text-decoration:none;font-weight:600;font-size:14px;padding:8px 12px;border-radius:9px}
+#nav a:hover{color:var(--ink);background:var(--card2)}
+#nav a[aria-current=page]{color:var(--cyan);background:color-mix(in srgb,var(--cyan) 12%,transparent)}
+#conta{position:relative}
+.av{display:inline-grid;place-items:center;width:32px;height:32px;border-radius:50%;overflow:hidden;flex:none;background:linear-gradient(135deg,var(--cyan),var(--blue));color:#fff;font-weight:800;font-size:14px}
+.av img{width:100%;height:100%;object-fit:cover}
+.av.lg{width:44px;height:44px;font-size:18px}.av.xl{width:64px;height:64px;font-size:26px}
+.avbtn{display:flex;align-items:center;gap:8px;padding:4px 10px 4px 4px;border:1px solid var(--line);border-radius:999px;background:var(--card);cursor:pointer;font-weight:600;font-size:14px;max-width:240px}
+.avbtn:hover,.avbtn[aria-expanded=true]{border-color:var(--cyan)}
+.avbtn .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.avbtn svg{width:16px;height:16px;color:var(--mute);flex:none}
+.menu{position:absolute;right:0;top:calc(100% + 8px);width:290px;background:var(--card);border:1px solid var(--line);border-radius:var(--r2);box-shadow:0 18px 50px rgb(0 0 0 / .35);padding:8px;z-index:30;display:flex;flex-direction:column}
+.mhead{display:flex;gap:12px;align-items:center;padding:8px 8px 12px;border-bottom:1px solid var(--line);margin-bottom:6px}
+.mhead div{min-width:0}.mhead b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mhead small{display:block;color:var(--faint);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.menu a,.menu .msair,.maviso{display:flex;align-items:center;gap:10px;min-height:40px;padding:6px 10px;border-radius:9px;color:var(--ink);text-decoration:none;font-size:14px;font-weight:600;border:0;background:none;cursor:pointer;text-align:left;width:100%}
+.menu a svg,.menu .msair svg{width:18px;height:18px;color:var(--mute)}
+.menu a:hover,.menu .msair:hover,.menu a:focus-visible{background:var(--card2)}
+.maviso{color:var(--warn,#f59e0b);font-size:13px;background:color-mix(in srgb,#f59e0b 10%,transparent)}
+.muso{padding:6px 10px 10px;border-bottom:1px solid var(--line);margin-bottom:6px;display:grid;gap:8px}
+.mtema{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin:6px 0;font-size:14px;font-weight:600}
+.seg{display:inline-flex;gap:2px;padding:3px;background:var(--card2);border:1px solid var(--line);border-radius:10px;flex-wrap:wrap}
+.seg button{border:0;background:none;color:var(--mute);font-size:13px;font-weight:600;min-height:30px;padding:2px 10px;border-radius:7px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--cyan);color:var(--on-cyan)}
+.meter{display:grid;gap:5px}.mrow{display:flex;justify-content:space-between;font-size:13px;color:var(--mute)}.mrow b{color:var(--ink);font-variant-numeric:tabular-nums}
+.mbar{height:6px;border-radius:999px;background:var(--line);overflow:hidden}.mbar i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--cyan),var(--blue))}
+.mbar.warn i{background:#f59e0b}.mbar.full i{background:var(--err)}
+
+/* cartões de geração */
+.shead{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.ggrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:14px}
+.ggrid.full{grid-template-columns:repeat(auto-fill,minmax(210px,1fr))}
+.gcard{position:relative;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:var(--r);background:var(--card);overflow:hidden;transition:border-color .15s,transform .15s}
+.gcard:hover{border-color:var(--cyan);transform:translateY(-2px)}
+.gopen{position:relative;display:block;width:100%;border:0;padding:0;background:none;text-align:left;cursor:pointer;color:inherit}
+.gopen img,.gopen .ph{display:grid;place-items:center;width:100%;aspect-ratio:1;object-fit:cover;background:var(--stage)}
+.gopen .ph svg{width:44%;color:var(--faint);opacity:.6}
+.gtx{display:block;padding:10px 12px}.gtx b{display:block;font-size:14px;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gtx em{display:block;font-style:normal;color:var(--faint);font-size:12px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gopen mark{position:absolute;top:8px;left:8px;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:color-mix(in srgb,var(--cyan) 85%,#000);color:#fff}
+.gopen mark.bad{background:var(--err)}
+.acts{display:flex;gap:4px;padding:0 8px 8px;margin-top:auto}
+.acts button{flex:1;display:grid;place-items:center;min-height:34px;border:1px solid var(--line);border-radius:8px;background:var(--card2);color:var(--mute);cursor:pointer}
+.acts button svg{width:16px;height:16px}
+.acts button:hover:not(:disabled){color:var(--cyan);border-color:var(--cyan)}
+.acts button.danger:hover:not(:disabled){color:var(--err);border-color:var(--err)}
+.acts button:disabled{opacity:.4;cursor:not-allowed}
+
+/* páginas */
+.page{padding-block:28px 56px}
+.phead{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:20px}
+.phead h1{margin:0}
+a.btn{display:inline-flex;align-items:center;text-decoration:none}
+.ftools{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:18px}
+.busca{flex:1;min-width:220px;display:flex;align-items:center;gap:8px;padding:0 12px;border:1px solid var(--line);border-radius:var(--r);background:var(--card)}
+.busca svg{width:18px;height:18px;color:var(--faint);flex:none}
+.busca input{flex:1;border:0;background:none;color:var(--ink);font:inherit;font-size:15px;min-height:44px;outline:none}
+.busca:focus-within{outline:2px solid var(--cyan)}
+.center{display:flex;justify-content:center;margin-top:20px}
+.vazio{grid-column:1/-1;display:grid;justify-items:center;gap:12px;padding:48px 16px;text-align:center;color:var(--mute)}
+.vazio svg{width:64px;color:var(--cyan);opacity:.7}.vazio p{margin:0}
+.cgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;align-items:start}
+.pad{padding:22px;display:flex;flex-direction:column;gap:16px}
+.pad h2{margin:0}
+.pid{display:flex;gap:14px;align-items:center}.pid b{display:block;overflow-wrap:anywhere}.pid small{color:var(--faint)}
+.frow{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.frow .hint{margin:0}
+.inl{display:flex;gap:8px;width:100%}
+.inl input,.pad select,#pdIn{flex:1;width:100%;font:inherit;font-size:16px;padding:10px 12px;border:1px solid var(--line);background:var(--card2);color:var(--ink);border-radius:var(--r);min-height:44px}
+.pad select{width:auto;min-width:180px}
+.inl input:focus,.pad select:focus,#pdIn:focus{outline:2px solid var(--cyan);border-color:transparent}
+.aviso{margin:0;padding:10px 12px;border-radius:var(--r);font-size:14px;background:color-mix(in srgb,#f59e0b 12%,transparent);color:var(--ink)}
+.perigo{border-color:color-mix(in srgb,var(--err) 40%,var(--line))}
+.ghost.danger{border-color:var(--err);color:var(--err)}.ghost.danger:hover{background:color-mix(in srgb,var(--err) 12%,transparent)}
+.btn.danger{background:var(--err);color:#fff}
+#dlgPedir form{gap:14px}
+#pdTxt:empty{display:none}
+.dacts{display:flex;justify-content:flex-end;gap:8px;margin-top:4px}
+.toast{position:fixed;left:50%;bottom:24px;translate:-50% 20px;opacity:0;pointer-events:none;z-index:50;max-width:min(520px,calc(100vw - 32px));padding:12px 16px;border-radius:var(--r);background:var(--ink);color:var(--bg);font-size:14px;font-weight:600;box-shadow:0 12px 40px rgb(0 0 0 / .35);transition:opacity .2s,translate .2s}
+.toast.on{opacity:1;translate:-50% 0}.toast.err{background:var(--err);color:#fff}
+@media(max-width:700px){#nav{display:none}.avbtn .nm{display:none}.menu{width:min(290px,calc(100vw - 24px))}}
 @media(max-width:900px){main.wrap{grid-template-columns:minmax(0,1fr)}#stage{order:-1;min-height:420px}#view{min-height:360px}#side{position:static}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
@@ -150,10 +228,12 @@ dialog input:focus{outline:2px solid var(--cyan);outline-offset:0;border-color:t
 <header class="topbar">
   <div class="wrap">
     <a class="brand" href="./" aria-label="M3D Studio, início"><svg viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#67e8f9"/><stop offset="1" stop-color="#3b82f6"/></linearGradient></defs><rect width="40" height="40" rx="10" fill="#161b27"/><path d="M20 7l11 6.3v12.9L20 32.5 9 26.2V13.3z" fill="none" stroke="url(#lg)" stroke-width="2.4" stroke-linejoin="round"/><path d="M9 13.3l11 6.4 11-6.4M20 19.7v12.8" fill="none" stroke="url(#lg)" stroke-width="2.4" stroke-linejoin="round"/></svg><b>M3D <span>STUDIO</span></b></a>
+    <nav id="nav" aria-label="Páginas" hidden><a href="#/criar">Criar</a><a href="#/biblioteca">Minhas gerações</a></nav>
     <div id="conta" aria-live="polite"><button class="ghost" id="entrar" type="button">Entrar</button></div>
   </div>
 </header>
 
+<div id="vCriar">
 <section class="wrap hero">
   <h1>Do texto ou da foto para um <span>modelo 3D</span></h1>
   <p>Descreva um objeto ou envie fotos dele. A foto de frente basta; as vistas de lado e de trás deixam a forma mais fiel.</p>
@@ -222,8 +302,8 @@ dialog input:focus{outline:2px solid var(--cyan);outline-offset:0;border-color:t
 </main>
 
 <section class="wrap" id="hist">
-  <h2>Suas gerações</h2>
-  <div id="list"></div>
+  <div class="shead"><h2>Suas gerações</h2><a class="link" id="verTodas" href="#/biblioteca" hidden>Ver todas →</a></div>
+  <div id="list" class="ggrid"></div>
 </section>
 
 <section class="wrap how">
@@ -235,6 +315,60 @@ dialog input:focus{outline:2px solid var(--cyan);outline-offset:0;border-color:t
     <div><i>4</i><h3>Arquivo .glb</h3><p>O modelo volta para este visualizador e pode ser baixado para Blender, jogos ou impressão.</p></div>
   </div>
 </section>
+
+</div>
+
+<section id="vBib" class="wrap page" hidden aria-labelledby="bibTit">
+  <div class="phead">
+    <div><h1 id="bibTit">Minhas gerações</h1><p class="hint" id="bibCount"></p></div>
+    <a class="btn" href="#/criar">+ Novo modelo</a>
+  </div>
+  <div class="ftools">
+    <label class="busca"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="busca" type="search" placeholder="Buscar pelo nome ou descrição" aria-label="Buscar modelos"></label>
+    <div class="seg" id="filtros" role="group" aria-label="Filtrar"><button type="button" data-f="all" aria-pressed="true">Todos</button><button type="button" data-f="text" aria-pressed="false">Texto</button><button type="button" data-f="image" aria-pressed="false">Fotos</button></div>
+  </div>
+  <div id="bibGrid" class="ggrid full"></div>
+  <div class="center"><button class="ghost" id="maisBtn" type="button" hidden>Carregar mais</button></div>
+</section>
+
+<section id="vConta" class="wrap page" hidden aria-labelledby="contaTit">
+  <div class="phead"><h1 id="contaTit">Minha conta</h1></div>
+  <div class="cgrid">
+    <section class="card pad" aria-labelledby="hPerfil">
+      <h2 id="hPerfil">Perfil</h2>
+      <div class="pid"><span class="av xl" id="pAv"></span><div><b id="pEmail"></b><small>Entrou com <span id="pVia"></span></small></div></div>
+      <p class="aviso" id="pVerif" hidden>Seu e-mail ainda não foi confirmado. <button class="link" id="pReenviar" type="button">Reenviar link</button></p>
+      <form id="pNomeForm" class="frow"><label class="f" for="pNome">Nome</label><div class="inl"><input id="pNome" maxlength="60" autocomplete="name" placeholder="Como quer ser chamado"><button class="btn" type="submit">Salvar</button></div></form>
+      <div id="pSenhaBox" class="frow"><span class="f">Senha</span><button class="ghost" id="pSenha" type="button">Enviar link para trocar a senha</button></div>
+    </section>
+    <section class="card pad" aria-labelledby="hUso">
+      <h2 id="hUso">Uso</h2>
+      <div id="usoBox"></div>
+    </section>
+    <section class="card pad" aria-labelledby="hPrefs">
+      <h2 id="hPrefs">Preferências</h2>
+      <div class="frow"><span class="f">Tema</span><div class="seg" role="group" aria-label="Tema"><button type="button" data-tema="auto">Automático</button><button type="button" data-tema="light">Claro</button><button type="button" data-tema="dark">Escuro</button></div><p class="hint">Vale só para este aparelho.</p></div>
+      <label class="check"><span>Textura ligada ao abrir<small>Começar cada modelo com "Pintar textura" ligado.</small></span><input type="checkbox" id="pTex" role="switch" checked></label>
+      <div class="frow"><label class="f" for="pModo">Começar pela aba</label><select id="pModo"><option value="text">Texto</option><option value="image">Fotos</option></select></div>
+    </section>
+    <section class="card pad perigo" aria-labelledby="hPerigo">
+      <h2 id="hPerigo">Excluir conta</h2>
+      <p class="hint">Apaga a conta, todos os modelos e os arquivos guardados. Não dá para desfazer.</p>
+      <button class="ghost danger" id="pApagar" type="button">Excluir minha conta</button>
+    </section>
+  </div>
+</section>
+
+<dialog id="dlgPedir" aria-labelledby="pdTit">
+  <form id="pdForm" novalidate>
+    <h2 id="pdTit"></h2>
+    <p id="pdTxt" class="hint"></p>
+    <div id="pdCampo"><label class="f" for="pdIn" id="pdLbl"></label><input id="pdIn"></div>
+    <div class="dacts"><button class="ghost" id="pdCancel" type="button">Cancelar</button><button class="btn" id="pdOk" type="submit">Confirmar</button></div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <script src="config.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
