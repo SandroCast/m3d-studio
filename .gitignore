@@ -1,0 +1,6 @@
+node_modules/
+.firebase/
+*.log
+.env
+firebase/functions/.env
+__pycache__/

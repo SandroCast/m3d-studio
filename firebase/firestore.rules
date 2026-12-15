@@ -1,0 +1,7 @@
+rules_version = '2';
+// Só a função "gerar" (Admin SDK) lê e escreve as gerações; o site nunca acessa o banco direto.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} { allow read, write: if false; }
+  }
+}
