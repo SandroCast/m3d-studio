@@ -3,7 +3,7 @@
     {
       "source": "functions",
       "codebase": "default",
-      "runtime": "nodejs20"
+      "runtime": "nodejs22"
     }
   ],
   "firestore": {
@@ -14,7 +14,7 @@
     "rules": "storage.rules"
   },
   "hosting": {
-    "public": "../web",
+    "public": "public",
     "ignore": [
       "firebase.json",
       "**/.*"

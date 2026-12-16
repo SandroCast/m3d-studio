@@ -28,9 +28,10 @@ Projeto **`m3d-studio-app`** (plano Blaze), já configurado:
 - [x] App Web criado e `web/config.js` preenchido
 - [x] Firestore e Storage em `southamerica-east1`, com regras e índice publicados
 - [x] Papel *Service Account Token Creator* na conta de serviço do Compute (links assinados do .glb)
-- [ ] Endpoint do RunPod (passo a passo abaixo)
-- [ ] Segredo `RUNPOD_API_KEY` e parâmetro `RUNPOD_ENDPOINT_ID`
-- [ ] Deploy da função `gerar` e do site (Hosting)
+- [x] Endpoint do RunPod `m3d-studio` (GPU de 24 GB da geração anterior, CUDA 12.4; 0 a 1 worker)
+- [x] Segredo `RUNPOD_API_KEY` (chave limitada a esse endpoint) e `RUNPOD_ENDPOINT_ID` em `functions/.env`
+- [x] Função `gerar` (Node 22) e site publicados em <https://m3d-studio-app.web.app>
+- [ ] Primeira geração real, depois que o build do RunPod terminar
 
 ## Passo a passo do RunPod
 
@@ -51,19 +52,26 @@ Site: <https://www.runpod.io> (crie a conta e coloque crédito em *Billing*; a G
    fica pronto quando aparecer como *Ready*.
 5. **Pegar os dois valores:**
    - **Endpoint ID**: aparece no topo da página do endpoint (algo como `abc123xyz`).
-   - **Chave da API**: em *Settings → API Keys → Create API Key* (permissão de leitura e escrita).
+   - **Chave da API**: em *Credentials → API Keys → Create API Key*. Basta *Serverless endpoints* com
+     Read e Write, limitada ao endpoint; deixe *Developer API* e *GraphQL* sem nada. A chave começa com `rpa_`.
 6. **Gravar a chave no Firebase** (a chave é segredo: rode você mesmo, de qualquer pasta, e cole quando pedir):
    ```bash
    firebase functions:secrets:set RUNPOD_API_KEY --project m3d-studio-app
    ```
-7. **Publicar:** coloque o Endpoint ID em `firebase/functions/.env` (`RUNPOD_ENDPOINT_ID=...`, arquivo fora
-   do Git) e, dentro de `firebase/`:
+7. **Publicar:** crie `firebase/functions/.env` (fora do Git) com
+   `RUNPOD_ENDPOINT_ID=...`, `LIMITE_POR_HORA=10` e `LIMITE_POR_MES=100`. Dentro de `firebase/`, copie o site
+   para `public/` (o Hosting não publica pastas fora de `firebase/`; `public/` também fica fora do Git) e publique:
    ```bash
    cd functions && npm install && cd ..
    ```
    ```bash
+   rm -rf public && cp -r ../web public
+   ```
+   ```bash
    firebase deploy --only functions,hosting
    ```
+   No RunPod, use as GPUs da aba *Previous generation*: as da *Latest generation* exigem uma imagem
+   com CUDA 12.8 ou mais nova.
 
 Limites por conta (parâmetros da função, em `functions/.env`): `LIMITE_POR_HORA` (padrão 10) e
 `LIMITE_POR_MES` (padrão 100).

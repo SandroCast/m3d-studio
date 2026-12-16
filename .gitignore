@@ -4,3 +4,4 @@ node_modules/
 .env
 firebase/functions/.env
 __pycache__/
+firebase/public/
