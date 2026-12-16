@@ -21,7 +21,10 @@ WORKDIR /opt/hy3d
 # Versões fixadas: as mais novas do transformers exigem PyTorch 2.6 (a imagem tem o 2.5.1)
 RUN pip install --no-cache-dir -r requirements.txt && pip install --no-cache-dir -e . \
     && pip install --no-cache-dir "transformers==4.48.3" "diffusers==0.32.2" "huggingface_hub>=0.27,<1.0" \
-       "runpod>=1.7,<2" requests
+       "runpod>=1.7,<2" requests \
+    && pip uninstall -y kernels gradio gradio_client
+# kernels (trazido pelo transformers novo) quebra o setup.py com o huggingface_hub fixado;
+# gradio só serve para a demo do Hunyuan e também pede o hub novo
 # Extensões CUDA usadas na textura
 RUN cd hy3dgen/texgen/custom_rasterizer && python3 setup.py install \
     && cd ../differentiable_renderer && python3 setup.py install
