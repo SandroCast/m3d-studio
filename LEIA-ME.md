@@ -104,3 +104,23 @@ Tencent Hunyuan 3D 2.0 Community License: uso comercial permitido, **exceto na U
 e Coreia do Sul**; acima de 1 milhão de usuários ativos por mês é preciso pedir licença à Tencent; os
 resultados não podem ser usados para treinar outros modelos de IA. Um arquivo de exemplo do repositório
 cita uma licença "não comercial", o que conflita com o arquivo LICENSE: confirme antes de lançar.
+
+## Plano B: pesos num disco da RunPod (ramo `volume`)
+
+Use se o build da imagem com os pesos embutidos (~30 GB) passar do limite de 30 minutos da RunPod.
+No ramo `volume`, a imagem leva só o código e as bibliotecas, e os pesos ficam num *network volume*.
+
+1. **Criar o disco:** RunPod → *Storage → New Network Volume*, 50 GB, num datacenter que tenha GPU de
+   24 GB disponível (custa cerca de US$ 0,07 por GB/mês, uns US$ 3,50 por mês para 50 GB).
+2. **Ligar ao endpoint:** no endpoint `m3d-studio`, em *Advanced → Network Volume*, escolha o disco. O endpoint
+   passa a usar só GPUs desse datacenter.
+3. **Trocar o ramo:** nas configurações do GitHub do endpoint, troque `master` por `volume` e mande montar.
+4. **Primeira partida:** o worker vê o disco em `/runpod-volume`, baixa os pesos para `/runpod-volume/m3d/hf`
+   e só então aceita pedidos. Essa primeira vez demora (download de ~30 GB). Nas próximas ele só confere
+   que os arquivos estão lá.
+   - Se a RunPod cortar o worker por demorar demais para iniciar, encha o disco antes com um Pod barato:
+     crie um Pod (pode ser só CPU) com o mesmo disco, e rode nele
+     `HF_HOME=/workspace/m3d/hf U2NET_HOME=/workspace/m3d/u2net python3 download_models.py`
+     (no Pod o disco aparece em `/workspace`). Depois apague o Pod.
+
+Sem disco ligado, o mesmo código usa `/models` dentro da imagem, como no ramo `master`.

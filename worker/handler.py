@@ -22,6 +22,19 @@ import os
 import time
 import traceback
 
+# Onde ficam os pesos. Com um disco da RunPod (network volume) ligado ao endpoint, ele aparece em
+# /runpod-volume e os pesos vão para lá; sem disco, usa a pasta da própria imagem.
+# Precisa vir antes de importar huggingface_hub, que lê HF_HOME na importação.
+VOLUME = "/runpod-volume"
+BASE = os.path.join(VOLUME, "m3d") if os.path.isdir(VOLUME) else "/models"
+os.environ.setdefault("HF_HOME", os.path.join(BASE, "hf"))
+os.environ.setdefault("U2NET_HOME", os.path.join(BASE, "u2net"))
+print(f"pesos em {os.environ['HF_HOME']}")
+
+if os.environ.get("BAIXAR_NA_PARTIDA", "0") == "1":
+    from download_models import baixar
+    baixar()  # na primeira vez baixa ~30 GB para o disco; depois só confere
+
 import requests
 import runpod
 import torch
