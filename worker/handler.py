@@ -19,8 +19,14 @@ Entrada (job["input"]):
 import base64
 import io
 import os
+import sys
 import time
 import traceback
+
+# Baixa os pesos para o disco da RunPod (só na primeira vez) e aponta HF_HOME/U2NET_HOME para lá,
+# antes de importar qualquer coisa que leia essas variáveis.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import download_models  # noqa: E402,F401
 
 import requests
 import runpod

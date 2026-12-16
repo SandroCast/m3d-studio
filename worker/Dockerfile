@@ -3,8 +3,6 @@ FROM pytorch/pytorch:2.5.1-cuda12.4-cudnn9-devel
 
 ENV DEBIAN_FRONTEND=noninteractive \
     PYTHONUNBUFFERED=1 \
-    HF_HOME=/models/hf \
-    U2NET_HOME=/models/u2net \
     TORCH_CUDA_ARCH_LIST="8.0;8.6;8.9;9.0" \
     SHAPE_SUBFOLDER=hunyuan3d-dit-v2-0-turbo \
     MV_SUBFOLDER=hunyuan3d-dit-v2-mv-turbo \
@@ -29,7 +27,8 @@ RUN pip install --no-cache-dir -r requirements.txt && pip install --no-cache-dir
 RUN cd hy3dgen/texgen/custom_rasterizer && python3 setup.py install \
     && cd ../differentiable_renderer && python3 setup.py install
 
+# Os pesos (~30 GB) não ficam na imagem: ficam no disco da RunPod (network volume, /runpod-volume)
+# e são baixados uma vez na primeira partida (veja download_models.py).
 COPY download_models.py handler.py /opt/app/
-RUN python3 /opt/app/download_models.py
 
 CMD ["python3", "-u", "/opt/app/handler.py"]
