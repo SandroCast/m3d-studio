@@ -532,7 +532,8 @@ if (fbConfigured && window.firebase) {
 // Garante que a conta pode gerar: logada e, se for por e-mail e senha, com o e-mail confirmado.
 async function pronto() {
   if (!user) { openLogin('Entre para gerar seu modelo.'); return false }
-  if (isPassword(user) && !user.emailVerified) {
+  // Confere o token, não só o usuário: o token guardado pode ser de antes da confirmação do e-mail
+  if (isPassword(user) && !(user.emailVerified && (await user.getIdTokenResult()).claims.email_verified)) {
     await user.reload(); user = auth.currentUser;
     if (!user.emailVerified) { drawConta(); status('Confirme seu e-mail pelo link que enviamos antes de gerar.', true); return false }
     await user.getIdToken(true); drawConta();

@@ -1,0 +1,8 @@
+[
+  {
+    "origin": ["https://m3d-studio-app.web.app", "https://m3d-studio-app.firebaseapp.com", "http://localhost:8765"],
+    "method": ["GET", "HEAD"],
+    "responseHeader": ["Content-Type", "Content-Length", "Range"],
+    "maxAgeSeconds": 3600
+  }
+]
