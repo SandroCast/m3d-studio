@@ -3,7 +3,7 @@
 Nas partidas seguintes os arquivos já estão no disco e o snapshot_download só confere o que falta.
 Sem disco montado, cai para /models (baixa a cada partida a frio).
 
-Só baixa o que o worker usa (~36 GB): os repositórios têm cópias .ckpt e .bin
+Só baixa o que o worker usa (~40 GB): os repositórios têm cópias .ckpt e .safetensors
 dos mesmos pesos que dobrariam o tamanho.
 """
 import os
@@ -22,7 +22,8 @@ _t = time.time()
 
 shape = os.environ.get("SHAPE_SUBFOLDER", "hunyuan3d-dit-v2-0-turbo")
 mv = os.environ.get("MV_SUBFOLDER", "hunyuan3d-dit-v2-mv-turbo")
-sem_copias = ["*.ckpt", "*/unet/*.bin"]
+# O unet da textura precisa do .bin (o .safetensors do repositório não tem os pesos de ip-adapter)
+sem_copias = ["*.ckpt", "hunyuan3d-paint-v2-0-turbo/unet/*.safetensors"]
 
 snapshot_download(
     "tencent/Hunyuan3D-2",
@@ -31,6 +32,11 @@ snapshot_download(
                     "hunyuan3d-delight-v2-0/*", "hunyuan3d-paint-v2-0-turbo/*"],
     ignore_patterns=sem_copias,
 )
+# Apaga o .safetensors incompleto do unet da textura, se uma versão anterior baixou
+_sobra = f"{HY}/tencent/Hunyuan3D-2/hunyuan3d-paint-v2-0-turbo/unet/diffusion_pytorch_model.safetensors"
+if os.path.exists(_sobra):
+    os.remove(_sobra)
+
 snapshot_download(
     "tencent/Hunyuan3D-2mv",
     local_dir=f"{HY}/tencent/Hunyuan3D-2mv",
