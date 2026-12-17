@@ -39,6 +39,25 @@ snapshot_download(
 )
 snapshot_download("Tencent-Hunyuan/HunyuanDiT-v1.1-Diffusers-Distilled")
 
+# O loader do unet da textura (modules.py, que vem junto com os pesos) só lê o
+# diffusion_pytorch_model.bin (7,3 GB, fp32). Não baixamos esse .bin: ensina o loader a ler
+# o .safetensors (3,7 GB, fp16, mesmos pesos) quando o .bin não existe.
+import glob  # noqa: E402
+
+ANTES = "unet_ckpt = torch.load(unet_ckpt_path, map_location='cpu', weights_only=True)"
+DEPOIS = (
+    "unet_ckpt = (torch.load(unet_ckpt_path, map_location='cpu', weights_only=True) "
+    "if os.path.exists(unet_ckpt_path) else __import__('safetensors.torch', fromlist=['load_file'])"
+    ".load_file(os.path.join(pretrained_model_name_or_path, 'diffusion_pytorch_model.safetensors')))"
+)
+for f in (glob.glob(f"{HY}/**/modules.py", recursive=True)
+          + glob.glob(f"{os.environ['HF_HOME']}/modules/**/modules.py", recursive=True)
+          + glob.glob("/opt/hy3d/hy3dgen/texgen/**/modules.py", recursive=True)):
+    txt = open(f, encoding="utf-8").read()
+    if ANTES in txt:
+        open(f, "w", encoding="utf-8").write(txt.replace(ANTES, DEPOIS))
+        print("loader do unet ajustado:", f)
+
 from rembg import new_session  # noqa: E402  (baixa o u2net.onnx)
 new_session()
 print(f"pesos prontos em {BASE} ({time.time() - _t:.0f}s)")
