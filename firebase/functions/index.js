@@ -1,10 +1,11 @@
 // M3D Studio: recebe o pedido do site, dispara o worker no RunPod e acompanha o resultado.
 // Segredo:   firebase functions:secrets:set RUNPOD_API_KEY
-// Parâmetro: RUNPOD_ENDPOINT_ID (perguntado no deploy, ou em functions/.env)
+// Parâmetros: RUNPOD_ENDPOINT_ID (rápido, Hunyuan3D-2) e RUNPOD_ENDPOINT_ULTRA (ultra realista,
+// Hunyuan3D-2.1; vazio = opção desligada), perguntados no deploy ou em functions/.env
 // Login:     toda chamada precisa do cabeçalho "Authorization: Bearer <ID token do Firebase Auth>".
 //
 // Rotas (todas em /api/gerar):
-//   POST {mode, prompt|images, texture}         cria uma geração
+//   POST {mode, prompt|images, texture, qualidade}  cria uma geração (qualidade: "rapida" | "ultra")
 //   POST {acao:"refazer", id}                   gera de novo com o mesmo pedido (outra semente)
 //   POST {acao:"renomear", id, nome}            dá nome a uma geração
 //   POST {acao:"apagar", id}                    apaga a geração e os arquivos dela
@@ -24,6 +25,7 @@ const { Timestamp, FieldValue } = admin.firestore;
 
 const RUNPOD_API_KEY = defineSecret("RUNPOD_API_KEY");
 const RUNPOD_ENDPOINT_ID = defineString("RUNPOD_ENDPOINT_ID");
+const RUNPOD_ENDPOINT_ULTRA = defineString("RUNPOD_ENDPOINT_ULTRA", { default: "" });
 const LIMITE_POR_HORA = defineInt("LIMITE_POR_HORA", { default: 10 });
 const LIMITE_POR_MES = defineInt("LIMITE_POR_MES", { default: 100 });
 
@@ -36,8 +38,11 @@ class Falha extends Error {
   constructor(status, msg) { super(msg); this.status = status; }
 }
 
-async function runpod(path, init = {}) {
-  const r = await fetch(`https://api.runpod.ai/v2/${RUNPOD_ENDPOINT_ID.value()}${path}`, {
+// Cada qualidade tem a sua máquina na RunPod
+const endpoint = (qualidade) => (qualidade === "ultra" ? RUNPOD_ENDPOINT_ULTRA.value() : RUNPOD_ENDPOINT_ID.value());
+
+async function runpod(path, init = {}, qualidade = "rapida") {
+  const r = await fetch(`https://api.runpod.ai/v2/${endpoint(qualidade)}${path}`, {
     ...init,
     headers: { Authorization: `Bearer ${RUNPOD_API_KEY.value()}`, "Content-Type": "application/json" },
   });
@@ -89,7 +94,8 @@ function decodificar(d) {
 }
 
 // Dispara o worker e grava a geração. As fotos ficam guardadas em entradas/<id>/ para "gerar de novo".
-async function disparar(u, { mode, prompt, images, texture, nome, origem }) {
+async function disparar(u, { mode, prompt, images, texture, qualidade = "rapida", nome, origem }) {
+  if (qualidade === "ultra" && !RUNPOD_ENDPOINT_ULTRA.value()) throw new Falha(503, "A qualidade Ultra realista ainda não está disponível.");
   const usado = await uso(u.uid);
   if (usado.hora >= usado.limiteHora) throw new Falha(429, "Limite de gerações por hora atingido. Tente mais tarde.");
   if (usado.mes >= usado.limiteMes) throw new Falha(429, "Limite de gerações do mês atingido.");
@@ -115,10 +121,10 @@ async function disparar(u, { mode, prompt, images, texture, nome, origem }) {
         preview_url: previewPath ? await signed(previewPath, "write", "image/jpeg") : undefined,
       },
     }),
-  });
+  }, qualidade);
 
   await ref.set({
-    mode, prompt: prompt || null, views: Object.keys(images), texture, nome: nome || null, origem: origem || null,
+    mode, prompt: prompt || null, views: Object.keys(images), texture, qualidade, nome: nome || null, origem: origem || null,
     status: job.status || "IN_QUEUE", runpodJob: job.id, glbPath, previewPath, entradas, uid: u.uid,
     createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
   });
@@ -139,7 +145,7 @@ function pedidoDoCorpo(body) {
     }
     if (!images.front) throw new Falha(400, "Envie pelo menos a foto de frente.");
   }
-  return { mode, prompt, images, texture: body.texture !== false };
+  return { mode, prompt, images, texture: body.texture !== false, qualidade: body.qualidade === "ultra" ? "ultra" : "rapida" };
 }
 
 async function refazer(id, u) {
@@ -151,7 +157,7 @@ async function refazer(id, u) {
     images[v] = `data:${meta.contentType};base64,${buf.toString("base64")}`;
   }
   if (g.mode === "image" && !images.front) throw new Falha(410, "As fotos dessa geração não estão mais guardadas.");
-  return disparar(u, { mode: g.mode, prompt: g.prompt || "", images, texture: g.texture !== false, nome: g.nome, origem: id });
+  return disparar(u, { mode: g.mode, prompt: g.prompt || "", images, texture: g.texture !== false, qualidade: g.qualidade || "rapida", nome: g.nome, origem: id });
 }
 
 async function apagarArquivos(id, g) {
@@ -186,7 +192,7 @@ async function salvarPrefs(prefs, u) {
 
 async function perfil(u) {
   const [usado, doc] = await Promise.all([uso(u.uid), db.collection("usuarios").doc(u.uid).get()]);
-  return { uso: usado, prefs: doc.exists ? doc.data().prefs || {} : {} };
+  return { uso: usado, prefs: doc.exists ? doc.data().prefs || {} : {}, ultra: !!RUNPOD_ENDPOINT_ULTRA.value() };
 }
 
 // Excluir a conta pede login feito há menos de 5 minutos, como o próprio Firebase exige para ações sensíveis.
@@ -207,7 +213,7 @@ async function apagarConta(u) {
 async function consultar(id, u) {
   const { ref, g } = await minha(id, u);
   if (!FINAL.includes(g.status)) {
-    const s = await runpod(`/status/${g.runpodJob}`);
+    const s = await runpod(`/status/${g.runpodJob}`, {}, g.qualidade || "rapida");
     const out = s.output ?? null;
     const upd = { status: s.status, updatedAt: FieldValue.serverTimestamp() };
     if (typeof out === "string") upd.progress = out;
@@ -237,7 +243,7 @@ async function listar(u, antes) {
     const g = d.data();
     const item = {
       id: d.id, status: g.status, mode: g.mode, prompt: g.prompt, views: g.views, nome: g.nome || null,
-      texture: g.texture, criado: g.createdAt?.toMillis() || null,
+      texture: g.texture, qualidade: g.qualidade || "rapida", criado: g.createdAt?.toMillis() || null,
       refazer: g.mode === "text" || !!g.entradas?.front,
     };
     if (g.status === "COMPLETED" && g.previewPath) item.preview_url = await signed(g.previewPath, "read");

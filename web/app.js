@@ -433,7 +433,7 @@ async function carregarPerfil(forcar) {
   perfilEm = Date.now();
   try {
     const r = await api('?perfil=1');
-    usoAtual = r.uso; prefs = r.prefs || {};
+    usoAtual = r.uso; prefs = r.prefs || {}; $('qualBox').hidden = !r.ultra; if (!r.ultra) setQual('rapida');
     drawUso(); aplicarPrefs();
   } catch (e) { usoAtual = null; drawUso(e.message) }
 }
@@ -602,11 +602,23 @@ async function generate() {
       body = { mode: 'image', images }; meta = { mode: 'image', views: Object.keys(images) };
     }
     body.texture = meta.texture = $('tex').checked;
+    body.qualidade = meta.qualidade = qualidade;
     const { id } = await api('', body);
     acompanhar(id, meta);
   } catch (e) { status(e.message, true); go_.disabled = false }
 }
 $('go').onclick = generate;
+
+// Qualidade: Rápida (Hunyuan3D-2) ou Ultra realista (Hunyuan3D-2.1, textura PBR, GPU maior)
+let qualidade = 'rapida';
+function setQual(q) {
+  qualidade = q;
+  document.querySelectorAll('[data-qual]').forEach(b => b.setAttribute('aria-pressed', b.dataset.qual === q));
+  $('qualHint').textContent = q === 'ultra'
+    ? 'Hunyuan3D-2.1: forma mais fiel e textura realista (brilho e material). Leva de 4 a 8 minutos.'
+    : 'Hunyuan3D-2: pronto em 1 a 2 minutos.';
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-qual]'); if (b) setQual(b.dataset.qual) });
 
 if (!configured) status('Falta configurar o config.js com o endereço da função do Firebase.', true);
 else if (!fbConfigured) status('Falta configurar o bloco "firebase" do config.js para ativar o login.', true);
