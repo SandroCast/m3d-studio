@@ -61,12 +61,32 @@ for p in (shape_single, shape_mv):
         p.enable_flashvdm()
     except Exception:
         traceback.print_exc()
-paint = Hunyuan3DPaintPipeline.from_pretrained("tencent/Hunyuan3D-2")
-if LOW_VRAM:
-    paint.enable_model_cpu_offload()
+def mem() -> str:
+    """RAM do processo e VRAM em uso, para achar onde a partida estoura memória."""
+    rss = next((l.split()[1] for l in open("/proc/self/status") if l.startswith("VmRSS")), "0")
+    return f"RAM {int(rss) / 1e6:.1f} GB, VRAM {torch.cuda.memory_allocated() / 1e9:.1f} GB"
+
+
+print(f"formas carregadas ({mem()})", flush=True)
 t2i = HunyuanDiTPipeline("Tencent-Hunyuan/HunyuanDiT-v1.1-Diffusers-Distilled")
+print(f"texto-para-imagem carregado ({mem()})", flush=True)
+
+# A textura (Hunyuan3D-Paint) só carrega no primeiro pedido com textura: é a parte mais pesada
+# e a partida da máquina fica mais rápida e leve sem ela.
+_paint = None
+
+
+def get_paint():
+    global _paint
+    if _paint is None:
+        print(f"carregando textura ({mem()})", flush=True)
+        _paint = Hunyuan3DPaintPipeline.from_pretrained("tencent/Hunyuan3D-2")
+        if LOW_VRAM:
+            _paint.enable_model_cpu_offload()
+        print(f"textura carregada ({mem()})", flush=True)
+    return _paint
 clean_floaters, clean_degenerate, reduce_faces = FloaterRemover(), DegenerateFaceRemover(), FaceReducer()
-print(f"modelos carregados em {time.time() - t0:.1f}s")
+print(f"modelos carregados em {time.time() - t0:.1f}s ({mem()})", flush=True)
 
 
 def decode_image(data: str) -> Image.Image:
@@ -136,7 +156,7 @@ def handler(job):
         t = time.time()
         runpod.serverless.progress_update(job, "Pintando a textura")
         refs = [views["front"]] + [v for k, v in views.items() if k != "front"]
-        mesh = paint(mesh, image=refs)
+        mesh = get_paint()(mesh, image=refs)
         timings["textura"] = round(time.time() - t, 1)
 
     t = time.time()
