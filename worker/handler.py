@@ -17,11 +17,16 @@ Entrada (job["input"]):
   preview_url:   opcional, URL assinada (PUT) para a imagem usada (útil no modo texto)
 """
 import base64
+import faulthandler
 import io
 import os
 import sys
+import threading
 import time
 import traceback
+
+# Se o processo morrer por sinal (falha nativa), imprime a pilha no log
+faulthandler.enable()
 
 # Baixa os pesos para o disco da RunPod (só na primeira vez) e aponta HF_HOME/U2NET_HOME para lá,
 # antes de importar qualquer coisa que leia essas variáveis.
@@ -67,9 +72,36 @@ def mem() -> str:
     return f"RAM {int(rss) / 1e6:.1f} GB, VRAM {torch.cuda.memory_allocated() / 1e9:.1f} GB"
 
 
+def _vigia():
+    """Enquanto um modelo carrega, registra RAM/VRAM a cada 5 s para achar onde a memória estoura."""
+    while True:
+        _carregando.wait()
+        print(f"[memória] {mem()}", flush=True)
+        time.sleep(5)
+
+
+_carregando = threading.Event()
+_carregando.set()
+threading.Thread(target=_vigia, daemon=True).start()
 print(f"formas carregadas ({mem()})", flush=True)
-t2i = HunyuanDiTPipeline("Tencent-Hunyuan/HunyuanDiT-v1.1-Diffusers-Distilled")
-print(f"texto-para-imagem carregado ({mem()})", flush=True)
+
+# O texto-para-imagem (HunyuanDiT) só carrega no primeiro pedido por texto: a máquina caía
+# logo depois de carregar as formas, então ele sai da partida até medirmos a memória dele.
+_t2i = None
+
+
+def get_t2i():
+    global _t2i
+    if _t2i is None:
+        print(f"carregando texto-para-imagem ({mem()})", flush=True)
+        _carregando.set()
+        try:
+            _t2i = HunyuanDiTPipeline("Tencent-Hunyuan/HunyuanDiT-v1.1-Diffusers-Distilled")
+        finally:
+            _carregando.clear()
+        print(f"texto-para-imagem carregado ({mem()})", flush=True)
+    return _t2i
+
 
 # A textura (Hunyuan3D-Paint) só carrega no primeiro pedido com textura: é a parte mais pesada
 # e a partida da máquina fica mais rápida e leve sem ela.
@@ -80,13 +112,18 @@ def get_paint():
     global _paint
     if _paint is None:
         print(f"carregando textura ({mem()})", flush=True)
-        _paint = Hunyuan3DPaintPipeline.from_pretrained("tencent/Hunyuan3D-2")
-        if LOW_VRAM:
-            _paint.enable_model_cpu_offload()
+        _carregando.set()
+        try:
+            _paint = Hunyuan3DPaintPipeline.from_pretrained("tencent/Hunyuan3D-2")
+            if LOW_VRAM:
+                _paint.enable_model_cpu_offload()
+        finally:
+            _carregando.clear()
         print(f"textura carregada ({mem()})", flush=True)
     return _paint
 clean_floaters, clean_degenerate, reduce_faces = FloaterRemover(), DegenerateFaceRemover(), FaceReducer()
 print(f"modelos carregados em {time.time() - t0:.1f}s ({mem()})", flush=True)
+_carregando.clear()
 
 
 def decode_image(data: str) -> Image.Image:
@@ -127,7 +164,7 @@ def handler(job):
         if not prompt:
             return {"error": "prompt vazio"}
         runpod.serverless.progress_update(job, "Criando imagem de referência")
-        preview = t2i(prompt, seed=seed)
+        preview = get_t2i()(prompt, seed=seed)
         front = rembg(preview.convert("RGB"))
         views = {"front": front}
         timings["texto_para_imagem"] = round(time.time() - t, 1)
