@@ -364,7 +364,7 @@ $('aForm').onsubmit = e => {
       const cred = await auth.createUserWithEmailAndPassword(email, senha);
       await cred.user.sendEmailVerification();
       $('aSenha').value = ''; dlg.close();
-      status(`Conta criada. Abra o link que enviamos para ${email} (veja também o spam) e depois gere seu modelo.`);
+      status(`Conta criada. Enviamos um link de confirmação para ${email}; você já pode gerar seu modelo.`);
     } else {
       await auth.signInWithEmailAndPassword(email, senha);
       $('aSenha').value = ''; dlg.close();
@@ -529,15 +529,9 @@ if (fbConfigured && window.firebase) {
   authPronto = true; drawConta(); loadGens(); rota();
 }
 
-// Garante que a conta pode gerar: logada e, se for por e-mail e senha, com o e-mail confirmado.
+// Garante que a conta pode gerar: basta estar logada (a confirmação do e-mail não é exigida).
 async function pronto() {
   if (!user) { openLogin('Entre para gerar seu modelo.'); return false }
-  // Confere o token, não só o usuário: o token guardado pode ser de antes da confirmação do e-mail
-  if (isPassword(user) && !(user.emailVerified && (await user.getIdTokenResult()).claims.email_verified)) {
-    await user.reload(); user = auth.currentUser;
-    if (!user.emailVerified) { drawConta(); status('Confirme seu e-mail pelo link que enviamos antes de gerar.', true); return false }
-    await user.getIdToken(true); drawConta();
-  }
   return true;
 }
 

@@ -63,7 +63,6 @@ async function usuario(req) {
     return null;
   }
 }
-const precisaConfirmar = (u) => u.firebase?.sign_in_provider === "password" && !u.email_verified;
 
 const inicioDoMes = () => { const d = new Date(); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1); };
 async function uso(uid) {
@@ -91,7 +90,6 @@ function decodificar(d) {
 
 // Dispara o worker e grava a geração. As fotos ficam guardadas em entradas/<id>/ para "gerar de novo".
 async function disparar(u, { mode, prompt, images, texture, nome, origem }) {
-  if (precisaConfirmar(u)) throw new Falha(403, "Confirme seu e-mail pelo link que enviamos antes de gerar.");
   const usado = await uso(u.uid);
   if (usado.hora >= usado.limiteHora) throw new Falha(429, "Limite de gerações por hora atingido. Tente mais tarde.");
   if (usado.mes >= usado.limiteMes) throw new Falha(429, "Limite de gerações do mês atingido.");
