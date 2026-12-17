@@ -8,7 +8,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
     MV_SUBFOLDER=hunyuan3d-dit-v2-mv-turbo \
     LOW_VRAM=1
 
-RUN apt-get update && apt-get install -y --no-install-recommends git libgl1 libglib2.0-0 \
+RUN apt-get update && apt-get install -y --no-install-recommends git libgl1 libglib2.0-0 libopengl0 libglu1-mesa libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 
 # Código aberto do Hunyuan3D-2, fixado num commit conhecido
@@ -19,7 +19,7 @@ WORKDIR /opt/hy3d
 # Versões fixadas: as mais novas do transformers exigem PyTorch 2.6 (a imagem tem o 2.5.1)
 RUN pip install --no-cache-dir -r requirements.txt && pip install --no-cache-dir -e . \
     && pip install --no-cache-dir "transformers==4.48.3" "diffusers==0.32.2" "huggingface_hub>=0.27,<1.0" \
-       "runpod>=1.7,<2" requests \
+       "runpod>=1.7,<2" requests sentencepiece fast_simplification \
     && pip uninstall -y kernels gradio gradio_client
 # kernels (trazido pelo transformers novo) quebra o setup.py com o huggingface_hub fixado;
 # gradio só serve para a demo do Hunyuan e também pede o hub novo

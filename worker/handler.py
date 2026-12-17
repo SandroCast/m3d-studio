@@ -36,6 +36,7 @@ import download_models  # noqa: E402,F401
 import requests
 import runpod
 import torch
+import trimesh
 from PIL import Image
 
 from hy3dgen.rembg import BackgroundRemover
@@ -126,6 +127,29 @@ print(f"modelos carregados em {time.time() - t0:.1f}s ({mem()})", flush=True)
 _carregando.clear()
 
 
+def limpar_malha(mesh, max_faces: int):
+    """Remove pedaços soltos e faces ruins e reduz o número de faces.
+    Usa o pymeshlab do Hunyuan; se ele falhar na máquina, faz o mesmo só com o trimesh."""
+    try:
+        mesh = clean_floaters(mesh)
+        mesh = clean_degenerate(mesh)
+        return reduce_faces(mesh, max_facenum=max_faces)
+    except Exception as e:
+        print(f"pymeshlab falhou ({e}); limpando com trimesh", flush=True)
+    partes = mesh.split(only_watertight=False)
+    if len(partes) > 1:
+        maior = max(len(p.faces) for p in partes)
+        mesh = trimesh.util.concatenate([p for p in partes if len(p.faces) >= 0.01 * maior])
+    mesh.update_faces(mesh.nondegenerate_faces())
+    mesh.remove_unreferenced_vertices()
+    if len(mesh.faces) > max_faces:
+        try:
+            mesh = mesh.simplify_quadric_decimation(face_count=max_faces)
+        except Exception:
+            traceback.print_exc()
+    return mesh
+
+
 def decode_image(data: str) -> Image.Image:
     if "," in data[:100]:
         data = data.split(",", 1)[1]
@@ -184,9 +208,7 @@ def handler(job):
     else:
         mesh = shape_single(image=views["front"], num_inference_steps=steps, octree_resolution=octree,
                             num_chunks=20000, generator=gen, output_type="trimesh")[0]
-    mesh = clean_floaters(mesh)
-    mesh = clean_degenerate(mesh)
-    mesh = reduce_faces(mesh, max_facenum=max_faces)
+    mesh = limpar_malha(mesh, max_faces)
     timings["forma"] = round(time.time() - t, 1)
 
     if texture:
