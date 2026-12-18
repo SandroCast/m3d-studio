@@ -114,6 +114,18 @@ def get_paint():
     global _paint
     if _paint is None:
         def _load():
+            # O diffusers copia só o modules.py do modelo para o cache de módulos; os vizinhos que
+            # ele importa (attn_processor.py, model.py) precisam estar lá também.
+            import shutil
+            from diffusers.utils.constants import HF_MODULES_CACHE
+
+            destino = os.path.join(HF_MODULES_CACHE, "diffusers_modules", "local")
+            os.makedirs(destino, exist_ok=True)
+            for nome in ("attn_processor.py", "model.py"):
+                shutil.copy(f"{HY21}/hy3dpaint/hunyuanpaintpbr/unet/{nome}", os.path.join(destino, nome))
+            for pasta in (os.path.dirname(destino), destino):
+                open(os.path.join(pasta, "__init__.py"), "a").close()
+
             from textureGenPipeline import Hunyuan3DPaintConfig, Hunyuan3DPaintPipeline
 
             conf = Hunyuan3DPaintConfig(PAINT_VIEWS, PAINT_RES)
