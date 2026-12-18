@@ -11,7 +11,7 @@ Entrada (job["input"]):
                  A forma usa a frente; a textura usa todas as vistas enviadas.
   texture:       bool, padrão True
   steps:         passos de difusão da forma, padrão 50
-  octree:        resolução da malha, padrão 384
+  octree:        resolução da malha, padrão 512
   max_faces:     limite de faces da malha sem textura, padrão 200000 (com textura o 2.1 refaz a malha)
   seed:          int, padrão 1234
   upload_url:    URL assinada (PUT) do Cloud Storage (Firebase) para o .glb
@@ -267,7 +267,7 @@ def handler(job):
     mode = inp.get("mode", "image")
     texture = bool(inp.get("texture", True))
     steps = int(inp.get("steps", 50))
-    octree = int(inp.get("octree", 384))
+    octree = int(inp.get("octree", 512))
     max_faces = int(inp.get("max_faces", 200000))
     seed = int(inp.get("seed", 1234))
     upload_url = inp.get("upload_url")
