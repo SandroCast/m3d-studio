@@ -196,7 +196,7 @@ def limpar_malha(mesh, max_faces: int):
     return mesh
 
 
-def remesh_pymeshlab(entrada: str, saida: str, alvo: int = 40000):
+def remesh_pymeshlab(entrada: str, saida: str, alvo: int = int(os.environ.get("PAINT_FACES", "100000"))):
     """Mesmo papel do remesh_mesh do 2.1: malha única com no máximo `alvo` faces, salva em `saida`."""
     import pymeshlab
 
@@ -209,14 +209,30 @@ def remesh_pymeshlab(entrada: str, saida: str, alvo: int = 40000):
     trimesh.load(tmp, force="mesh").export(saida)
 
 
+def com_normais_suaves(glb: str) -> bytes:
+    """O GLB do 2.1 sai sem normais, e os visualizadores desenham cada triângulo chapado (facetas,
+    "buracos"). Calcula normais suaves, iguais dos dois lados das costuras da textura."""
+    import numpy as np
+
+    cena = trimesh.load(glb, process=False)
+    for g in cena.geometry.values():
+        unido = trimesh.Trimesh(g.vertices, g.faces, process=False)
+        unido.merge_vertices(merge_tex=True, merge_norm=True, digits_vertex=5)
+        # vértice original -> vértice unido (mesma posição)
+        _, idx = trimesh.proximity.ProximityQuery(unido).vertex(g.vertices)
+        g.vertex_normals = np.asarray(unido.vertex_normals)[idx]
+    return cena.export(file_type="glb", include_normals=True)
+
+
 def pintar(mesh, refs, pasta: str) -> bytes:
     """Pinta a textura PBR e devolve o .glb; se várias vistas falharem, tenta só com a frente."""
     from convert_utils import create_glb_with_pbr_materials
 
     branca = os.path.join(pasta, "branca.glb")
-    if len(mesh.faces) > 40000:  # a textura do 2.1 trabalha com até 40 mil faces
+    alvo = int(os.environ.get("PAINT_FACES", "100000"))
+    if len(mesh.faces) > alvo:  # limite de faces da malha que recebe a textura
         try:
-            mesh = reduce_faces(mesh, max_facenum=40000)
+            mesh = reduce_faces(mesh, max_facenum=alvo)
         except Exception:
             traceback.print_exc()
     mesh.export(branca)
@@ -237,8 +253,7 @@ def pintar(mesh, refs, pasta: str) -> bytes:
         "metallic": obj.replace(".obj", "_metallic.jpg"),
         "roughness": obj.replace(".obj", "_roughness.jpg"),
     }, glb)
-    with open(glb, "rb") as f:
-        return f.read()
+    return com_normais_suaves(glb)
 
 
 def put(url: str, data: bytes, ctype: str):
