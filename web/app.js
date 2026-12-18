@@ -433,7 +433,7 @@ async function carregarPerfil(forcar) {
   perfilEm = Date.now();
   try {
     const r = await api('?perfil=1');
-    usoAtual = r.uso; prefs = r.prefs || {}; $('qualBox').hidden = !r.ultra; if (!r.ultra) setQual('rapida');
+    usoAtual = r.uso; prefs = r.prefs || {}; $('qualBox').hidden = !r.ultra; setQual(r.ultra && localStorage.getItem('m3d-qualidade') === 'ultra' ? 'ultra' : 'rapida');
     drawUso(); aplicarPrefs();
   } catch (e) { usoAtual = null; drawUso(e.message) }
 }
@@ -612,7 +612,7 @@ $('go').onclick = generate;
 // Qualidade: Rápida (Hunyuan3D-2) ou Ultra realista (Hunyuan3D-2.1, textura PBR, GPU maior)
 let qualidade = 'rapida';
 function setQual(q) {
-  qualidade = q;
+  qualidade = q; try { localStorage.setItem('m3d-qualidade', q) } catch (e) {}
   document.querySelectorAll('[data-qual]').forEach(b => b.setAttribute('aria-pressed', b.dataset.qual === q));
   $('qualHint').textContent = q === 'ultra'
     ? 'Hunyuan3D-2.1: forma mais fiel e textura realista (brilho e material). Leva de 4 a 8 minutos.'
