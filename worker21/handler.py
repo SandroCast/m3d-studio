@@ -127,6 +127,10 @@ def get_paint():
                 open(os.path.join(pasta, "__init__.py"), "a").close()
 
             from textureGenPipeline import Hunyuan3DPaintConfig, Hunyuan3DPaintPipeline
+            import textureGenPipeline
+
+            # O remesh oficial reduz faces com trimesh + open3d (não instalado); aqui usa o pymeshlab
+            textureGenPipeline.remesh_mesh = remesh_pymeshlab
 
             conf = Hunyuan3DPaintConfig(PAINT_VIEWS, PAINT_RES)
             conf.realesrgan_ckpt_path = f"{HY21}/hy3dpaint/ckpt/RealESRGAN_x4plus.pth"
@@ -192,11 +196,29 @@ def limpar_malha(mesh, max_faces: int):
     return mesh
 
 
+def remesh_pymeshlab(entrada: str, saida: str, alvo: int = 40000):
+    """Mesmo papel do remesh_mesh do 2.1: malha única com no máximo `alvo` faces, salva em `saida`."""
+    import pymeshlab
+
+    ms = pymeshlab.MeshSet()
+    ms.load_new_mesh(entrada, load_in_a_single_layer=True) if entrada.endswith(".glb") else ms.load_new_mesh(entrada)
+    if ms.current_mesh().face_number() > alvo:
+        ms.meshing_decimation_quadric_edge_collapse(targetfacenum=alvo, preservenormal=True, preservetopology=True)
+    tmp = saida.rsplit(".", 1)[0] + "_remesh.obj"
+    ms.save_current_mesh(tmp, save_textures=False)
+    trimesh.load(tmp, force="mesh").export(saida)
+
+
 def pintar(mesh, refs, pasta: str) -> bytes:
     """Pinta a textura PBR e devolve o .glb; se várias vistas falharem, tenta só com a frente."""
     from convert_utils import create_glb_with_pbr_materials
 
     branca = os.path.join(pasta, "branca.glb")
+    if len(mesh.faces) > 40000:  # a textura do 2.1 trabalha com até 40 mil faces
+        try:
+            mesh = reduce_faces(mesh, max_facenum=40000)
+        except Exception:
+            traceback.print_exc()
     mesh.export(branca)
     obj = os.path.join(pasta, "pintada.obj")
     paint = get_paint()
