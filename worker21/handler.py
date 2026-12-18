@@ -60,6 +60,11 @@ from hy3dshape.postprocessors import DegenerateFaceRemover, FaceReducer, Floater
 from hy3dshape.rembg import BackgroundRemover  # noqa: E402
 
 VIEWS = ("front", "left", "back", "right")
+# Placa com menos de 40 GB (ex.: 24 GB) não comporta forma (10 GB) + textura (21 GB) juntas:
+# a forma vai para a RAM enquanto a textura pinta, e volta depois.
+VRAM_GB = torch.cuda.get_device_properties(0).total_memory / 1e9
+ALTERNAR = VRAM_GB < 40
+print(f"GPU {torch.cuda.get_device_name(0)} com {VRAM_GB:.0f} GB; alternar forma/textura: {ALTERNAR}", flush=True)
 PAINT_VIEWS = int(os.environ.get("PAINT_VIEWS", "6"))  # 6 a 9 vistas pintadas
 PAINT_RES = int(os.environ.get("PAINT_RES", "512"))  # 512 ou 768
 
@@ -252,7 +257,15 @@ def handler(job):
             t = time.time()
             runpod.serverless.progress_update(job, "Pintando a textura")
             refs = [views["front"]] + [v for k, v in views.items() if k != "front"]
-            glb = pintar(mesh, refs, pasta)
+            if ALTERNAR:
+                shape.to("cpu")
+                torch.cuda.empty_cache()
+            try:
+                glb = pintar(mesh, refs, pasta)
+            finally:
+                if ALTERNAR:
+                    torch.cuda.empty_cache()
+                    shape.to("cuda")
             timings["textura"] = round(time.time() - t, 1)
             final = trimesh.load(io.BytesIO(glb), file_type="glb", force="mesh")
         else:
