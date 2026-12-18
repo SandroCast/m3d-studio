@@ -25,7 +25,9 @@ const { Timestamp, FieldValue } = admin.firestore;
 
 const RUNPOD_API_KEY = defineSecret("RUNPOD_API_KEY");
 const RUNPOD_ENDPOINT_ID = defineString("RUNPOD_ENDPOINT_ID");
-const RUNPOD_ENDPOINT_ULTRA = defineString("RUNPOD_ENDPOINT_ULTRA", { default: "" });
+const RUNPOD_ENDPOINT_ULTRA = defineString("RUNPOD_ENDPOINT_ULTRA", { default: "desligado" });
+// "desligado" (ou vazio) esconde a opção Ultra realista
+const temUltra = () => !["", "desligado"].includes(RUNPOD_ENDPOINT_ULTRA.value());
 const LIMITE_POR_HORA = defineInt("LIMITE_POR_HORA", { default: 10 });
 const LIMITE_POR_MES = defineInt("LIMITE_POR_MES", { default: 100 });
 
@@ -95,7 +97,7 @@ function decodificar(d) {
 
 // Dispara o worker e grava a geração. As fotos ficam guardadas em entradas/<id>/ para "gerar de novo".
 async function disparar(u, { mode, prompt, images, texture, qualidade = "rapida", nome, origem }) {
-  if (qualidade === "ultra" && !RUNPOD_ENDPOINT_ULTRA.value()) throw new Falha(503, "A qualidade Ultra realista ainda não está disponível.");
+  if (qualidade === "ultra" && !temUltra()) throw new Falha(503, "A qualidade Ultra realista ainda não está disponível.");
   const usado = await uso(u.uid);
   if (usado.hora >= usado.limiteHora) throw new Falha(429, "Limite de gerações por hora atingido. Tente mais tarde.");
   if (usado.mes >= usado.limiteMes) throw new Falha(429, "Limite de gerações do mês atingido.");
@@ -192,7 +194,7 @@ async function salvarPrefs(prefs, u) {
 
 async function perfil(u) {
   const [usado, doc] = await Promise.all([uso(u.uid), db.collection("usuarios").doc(u.uid).get()]);
-  return { uso: usado, prefs: doc.exists ? doc.data().prefs || {} : {}, ultra: !!RUNPOD_ENDPOINT_ULTRA.value() };
+  return { uso: usado, prefs: doc.exists ? doc.data().prefs || {} : {}, ultra: temUltra() };
 }
 
 // Excluir a conta pede login feito há menos de 5 minutos, como o próprio Firebase exige para ações sensíveis.
