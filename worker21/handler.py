@@ -169,6 +169,31 @@ def texto_para_imagem(prompt: str, seed: int) -> Image.Image:
                      width=1024, height=1024, generator=g).images[0]
 
 
+def preparar(img: Image.Image, lado: int = 1024, margem: float = 0.08) -> Image.Image:
+    """Foto já sem fundo (RGBA): apaga pedaços soltos (marcas d'água, restos de fundo), recorta justo
+    na figura e amplia num quadrado de `lado` px com margem, para a forma ver o máximo de detalhe."""
+    import numpy as np
+    from scipy import ndimage
+
+    a = np.array(img)
+    alfa = a[..., 3] > 127
+    rot, n = ndimage.label(alfa)
+    if n > 1:
+        areas = ndimage.sum(alfa, rot, range(1, n + 1))
+        manter = np.isin(rot, 1 + np.flatnonzero(areas >= 0.02 * areas.max()))
+        a[~manter] = 0
+        alfa = manter
+    ys, xs = np.nonzero(alfa)
+    if len(xs) == 0:
+        return img
+    fig = Image.fromarray(a).crop((xs.min(), ys.min(), xs.max() + 1, ys.max() + 1))
+    escala = lado * (1 - 2 * margem) / max(fig.size)
+    fig = fig.resize((max(1, round(fig.width * escala)), max(1, round(fig.height * escala))), Image.LANCZOS)
+    tela = Image.new("RGBA", (lado, lado), (0, 0, 0, 0))
+    tela.paste(fig, ((lado - fig.width) // 2, (lado - fig.height) // 2), fig)
+    return tela
+
+
 def decode_image(data: str) -> Image.Image:
     if "," in data[:100]:
         data = data.split(",", 1)[1]
@@ -176,7 +201,11 @@ def decode_image(data: str) -> Image.Image:
     # Fotos sem transparência passam pelo recorte de fundo
     if img.getextrema()[3][0] == 255:
         img = rembg(img.convert("RGB"))
-    return img
+    try:
+        return preparar(img)
+    except Exception:
+        traceback.print_exc()
+        return img
 
 
 def limpar_malha(mesh, max_faces: int):
